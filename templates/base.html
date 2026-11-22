@@ -1,0 +1,36 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fff8f0">
+    <title>{% block title %}Burger Dog Grill{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/" aria-label="Burger Dog Grill, inicio">
+            <span class="brand-mark" aria-hidden="true">BDG</span>
+            <span class="brand-name">Burger Dog <span>Grill</span></span>
+        </a>
+        <span class="header-note">Garzón · Huila</span>
+    </header>
+
+    <main class="page-shell">
+        {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <span>Burger Dog Grill</span>
+        <span>Hecho para pedir fácil.</span>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Crear cuenta · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="auth-layout register-layout" aria-labelledby="page-title">
+    <div class="auth-intro">
+        <p class="eyebrow">Una cuenta, pedidos más fáciles</p>
+        <h1>Lo bueno está por comenzar.</h1>
+        <p class="intro-copy">Crea tu cuenta de cliente. Guardamos tus datos de contacto y dirección para que estén listos cuando quieras pedir.</p>
+        <div class="intro-note">
+            <span class="note-dot" aria-hidden="true"></span>
+            <span>Tu cuenta es personal</span>
+        </div>
+    </div>
+
+    <div class="auth-card">
+        <div class="card-heading">
+            <p class="eyebrow">Registro de cliente</p>
+            <h2>Crear cuenta</h2>
+            <p>Completa tus datos para continuar.</p>
+        </div>
+
+        <form method="post" class="form-stack">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+            <div class="form-grid">
+                {% for field in form %}
+                    <div class="form-field{% if field.name == 'delivery_address' %} field-wide{% endif %}">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.help_text %}<div class="form-help">{{ field.help_text }}</div>{% endif %}
+                        {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+            <button class="button button-primary" type="submit">Crear mi cuenta</button>
+        </form>
+
+        <p class="auth-switch">¿Ya tienes una cuenta? <a href="{% url 'accounts:login' %}">Iniciar sesión</a></p>
+        <p class="staff-hint">Este registro es únicamente para clientes.</p>
+    </div>
+</section>
+{% endblock %}

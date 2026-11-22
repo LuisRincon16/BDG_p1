@@ -1,0 +1,26 @@
+# Burger Dog Grill
+
+Aplicación web para apoyar los pedidos a domicilio de Burger Dog Grill, en Garzón, Huila. Es un proyecto académico que sigue en desarrollo. Por ahora tiene registro de clientes e inicio de sesión.
+
+## Tecnologías
+
+- Python y Django
+- HTML, CSS y JavaScript
+- SQLite para trabajar localmente; PostgreSQL al desplegar
+
+## Ejecutar en Windows
+
+Abre una terminal en esta carpeta y ejecuta:
+
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Después abre `http://127.0.0.1:8000/`. Django pide el correo y la contraseña del administrador en la terminal. Para crear cuentas de cajero o cocina, entra al panel `/admin/` y asígnales el grupo correspondiente.
+
+La configuración de despliegue está en `render.yaml`. Las claves y la dirección de la base de datos se agregan en Render; no se guardan en este repositorio.

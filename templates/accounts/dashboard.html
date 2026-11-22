@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Mi cuenta · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="dashboard-card" aria-labelledby="page-title">
+    <div class="dashboard-topline">
+        <span class="role-tag">{{ role|title }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button class="button button-quiet" type="submit">Cerrar sesión</button>
+        </form>
+    </div>
+    <p class="eyebrow">Burger Dog Grill</p>
+    <h1 id="page-title">Hola{% if user.first_name %}, {{ user.first_name }}{% endif %}.</h1>
+    {% if role == "cliente" %}
+        <p class="dashboard-copy">Tu cuenta de cliente está lista. Aquí podrás consultar tus pedidos cuando habilitemos esa parte del aplicativo.</p>
+    {% elif role == "cajero" %}
+        <p class="dashboard-copy">Tu cuenta de cajero está lista. La gestión de pedidos estará disponible en una siguiente etapa.</p>
+    {% elif role == "cocina" %}
+        <p class="dashboard-copy">Tu cuenta de cocina está lista. La pantalla de preparación estará disponible en una siguiente etapa.</p>
+    {% else %}
+        <p class="dashboard-copy">Tu cuenta administradora está lista. Desde el panel puedes crear las cuentas del personal y asignar sus roles.</p>
+        <a class="button button-primary dashboard-action" href="{% url 'admin:index' %}">Abrir administración</a>
+    {% endif %}
+    <div class="account-summary">
+        <span>Sesión iniciada como</span>
+        <strong>{{ user.email }}</strong>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,85 @@
+from django.contrib.auth.base_user import BaseUserManager
+from django.contrib.auth.models import AbstractUser
+from django.core.validators import RegexValidator
+from django.db import models
+
+
+class UserManager(BaseUserManager):
+    """Normalize email addresses consistently when accounts are created."""
+
+    @classmethod
+    def normalize_email(cls, email):
+        if not email:
+            return email
+        return super().normalize_email(email).lower()
+
+    def get_by_natural_key(self, email):
+        return self.get(**{self.model.USERNAME_FIELD: self.normalize_email(email)})
+
+    def create_user(self, email, password=None, **extra_fields):
+        if not email:
+            raise ValueError("El correo electrónico es obligatorio.")
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        user = self.model(email=self.normalize_email(email), **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+
+        if extra_fields.get("is_staff") is not True:
+            raise ValueError("Una cuenta administradora debe tener is_staff=True.")
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("Una cuenta administradora debe tener is_superuser=True.")
+
+        return self.create_user(email, password, **extra_fields)
+
+
+class User(AbstractUser):
+    username = None
+    email = models.EmailField("correo electrónico", unique=True)
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = []
+
+    objects = UserManager()
+
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = UserManager.normalize_email(self.email.strip())
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.email
+
+
+class CustomerProfile(models.Model):
+    """Contact and delivery details that only belong to customer accounts."""
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="customer_profile",
+        verbose_name="cuenta",
+    )
+    phone = models.CharField(
+        "número de contacto",
+        max_length=24,
+        validators=[
+            RegexValidator(
+                regex=r"^[0-9+()\s.-]{7,24}$",
+                message="Ingresa un número de contacto válido.",
+            )
+        ],
+    )
+    delivery_address = models.CharField("dirección de entrega", max_length=240)
+
+    class Meta:
+        verbose_name = "perfil de cliente"
+        verbose_name_plural = "perfiles de clientes"
+
+    def __str__(self):
+        return f"{self.user.get_full_name()} — {self.phone}"
