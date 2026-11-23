@@ -23,6 +23,11 @@ python manage.py runserver
 
 Después abre `http://127.0.0.1:8000/`. Django pide el correo y la contraseña del administrador en la terminal. Para crear cuentas de cajero o cocina, entra al panel `/admin/` y asígnales el grupo correspondiente.
 
+Los cajeros entran a `/menu/gestionar/` para crear, editar y quitar productos y
+categorías. La pantalla `/menu/pedidos/` es el espacio del personal para los
+pedidos, que todavía están en desarrollo. Las cuentas de cliente no pueden entrar
+a esas pantallas ni gestionar el menú.
+
 La configuración de despliegue está en `render.yaml`. Las claves y la dirección de la base de datos se agregan en Render; no se guardan en este repositorio.
 
 Las imágenes de los productos se guardan en Supabase Storage cuando el proyecto

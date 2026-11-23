@@ -1,0 +1,130 @@
+{% extends "panel_base.html" %}
+
+{% block title %}Gestión del menú · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Catálogo</span>
+        <h1>Gestión del menú</h1>
+    </div>
+    <a class="panel-button panel-button-primary" href="{% url 'menu:manage' %}">+ Nuevo producto</a>
+</div>
+
+<div class="panel-layout">
+    <section class="panel-table-card" aria-label="Productos del menú">
+        <table class="panel-table">
+            <thead>
+                <tr>
+                    <th scope="col">Producto</th>
+                    <th scope="col">Categoría</th>
+                    <th scope="col">Precio</th>
+                    <th scope="col">Disponible</th>
+                    <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in products %}
+                    <tr{% if editing_product.pk == product.pk %} class="is-editing"{% endif %}>
+                        <td>
+                            <div class="panel-product-cell">
+                                {% if product.image %}
+                                    <img class="panel-thumb" src="{{ product.image.url }}" alt="" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span class="panel-thumb panel-thumb-empty" aria-hidden="true"></span>
+                                {% endif %}
+                                <strong>{{ product.name }}</strong>
+                            </div>
+                        </td>
+                        <td class="panel-muted-cell">{{ product.category.name }}</td>
+                        <td>${{ product.price|floatformat:0 }}</td>
+                        <td>
+                            <form method="post" action="{% url 'menu:product_toggle' product.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button class="stock-toggle" type="submit" aria-pressed="{% if product.is_available %}true{% else %}false{% endif %}">
+                                    <span class="stock-box" aria-hidden="true">{% if product.is_available %}✓{% endif %}</span>
+                                    <span>{% if product.is_available %}Sí{% else %}No{% endif %}</span>
+                                    <span class="visually-hidden">Cambiar disponibilidad de {{ product.name }}</span>
+                                </button>
+                            </form>
+                        </td>
+                        <td class="panel-actions-cell">
+                            <a class="panel-button panel-button-outline" href="{% url 'menu:manage' %}?editar={{ product.pk }}">Editar</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td class="panel-empty-cell" colspan="5">
+                            Todavía no hay productos. Crea una categoría y agrega el primero con el formulario de la derecha.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <aside class="panel-editor" aria-labelledby="editor-title">
+        <h2 class="panel-editor-title" id="editor-title">{% if editing_product %}Editar producto{% else %}Nuevo producto{% endif %}</h2>
+
+        <form method="post" action="{% url 'menu:product_save' %}" enctype="multipart/form-data" class="panel-form">
+            {% csrf_token %}
+            {% if editing_product %}<input type="hidden" name="product_id" value="{{ editing_product.pk }}">{% endif %}
+
+            {% if form.non_field_errors %}
+                <div class="panel-alert" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="panel-field">
+                <label class="photo-field" for="{{ form.image.id_for_label }}">
+                    {% if editing_product and editing_product.image %}
+                        <img class="photo-preview" src="{{ editing_product.image.url }}" alt="Foto actual de {{ editing_product.name }}">
+                        <span class="photo-hint photo-hint-on-image">Cambiar foto</span>
+                    {% else %}
+                        <span class="photo-hint">Subir foto</span>
+                    {% endif %}
+                    {{ form.image }}
+                </label>
+                {% for error in form.image.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="panel-field">
+                <label for="{{ form.name.id_for_label }}">Nombre</label>
+                {{ form.name }}
+                {% for error in form.name.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="panel-field">
+                <label for="{{ form.description.id_for_label }}">Descripción</label>
+                {{ form.description }}
+                {% for error in form.description.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="panel-field-grid">
+                <div class="panel-field">
+                    <label for="{{ form.price.id_for_label }}">Precio</label>
+                    {{ form.price }}
+                    {% for error in form.price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="panel-field">
+                    <label for="{{ form.category.id_for_label }}">Categoría</label>
+                    {{ form.category }}
+                    {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+                </div>
+            </div>
+
+            <button class="panel-button panel-button-primary panel-button-block" type="submit">
+                {% if editing_product %}Guardar cambios{% else %}Guardar producto{% endif %}
+            </button>
+
+            <div class="panel-editor-links">
+                <a href="{% url 'menu:categories' %}">Gestionar categorías</a>
+                {% if editing_product %}
+                    <a href="{% url 'menu:manage' %}">Cancelar edición</a>
+                    <a class="panel-danger-link" href="{% url 'menu:product_delete' editing_product.pk %}">Eliminar producto</a>
+                {% endif %}
+            </div>
+        </form>
+    </aside>
+</div>
+{% endblock %}

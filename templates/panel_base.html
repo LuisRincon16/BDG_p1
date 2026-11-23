@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}panel-body{% endblock %}
+
+{% block header %}
+<header class="panel-header">
+    <a class="panel-brand" href="{% url 'menu:manage' %}">
+        <img class="panel-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="48" height="48">
+        <span class="panel-brand-name">Panel del restaurante</span>
+    </a>
+    <nav class="panel-nav" aria-label="Navegación del panel">
+        <a href="{% url 'menu:orders' %}"{% if panel_section == 'orders' %} class="is-active" aria-current="page"{% endif %}>Pedidos</a>
+        <a href="{% url 'menu:manage' %}"{% if panel_section == 'manage' %} class="is-active" aria-current="page"{% endif %}>Gestión del menú</a>
+        <a class="panel-profile" href="{% url 'accounts:dashboard' %}">Mi perfil</a>
+    </nav>
+</header>
+{% endblock %}
+
+{% block main %}
+<main class="panel-main">
+    {% include "includes/messages.html" %}
+    {% block content %}{% endblock %}
+</main>
+{% endblock %}
+
+{% block footer %}{% endblock %}

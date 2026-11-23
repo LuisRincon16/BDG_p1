@@ -12,6 +12,8 @@
         </div>
         {% if can_order %}
             <div class="cart-count" aria-live="polite">Mi pedido <strong>{{ cart_item_count }}</strong></div>
+        {% elif can_manage %}
+            <a class="button button-outline button-small" href="{% url 'menu:manage' %}">Gestión del menú</a>
         {% endif %}
     </div>
 
@@ -71,6 +73,8 @@
                                             </form>
                                         {% elif not user.is_authenticated %}
                                             <a class="button button-primary button-small" href="{% url 'accounts:login' %}?next={% url 'home' %}">Inicia sesión</a>
+                                        {% elif can_manage %}
+                                            <a class="button button-outline button-small" href="{% url 'menu:manage' %}?editar={{ product.pk }}">Editar</a>
                                         {% else %}
                                             <button class="button button-disabled button-small" type="button" disabled>Solo clientes</button>
                                         {% endif %}

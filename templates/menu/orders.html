@@ -1,0 +1,23 @@
+{% extends "panel_base.html" %}
+
+{% block title %}Pedidos · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Hoy</span>
+        <h1>Pedidos</h1>
+    </div>
+</div>
+
+<section class="panel-note-card" aria-label="Estado de los pedidos">
+    <h2>Los pedidos llegarán aquí</h2>
+    <p>
+        Esta pantalla mostrará los pedidos de los clientes por estado: nuevos, en preparación,
+        en camino y entregados. Por ahora el restaurante sigue trabajando en la parte de pedidos,
+        así que esta sección todavía no recibe información.
+    </p>
+    <p>Mientras tanto, puedes mantener el catálogo al día desde la gestión del menú.</p>
+    <a class="panel-button panel-button-primary" href="{% url 'menu:manage' %}">Ir a gestión del menú</a>
+</section>
+{% endblock %}

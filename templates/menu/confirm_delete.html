@@ -1,0 +1,24 @@
+{% extends "panel_base.html" %}
+
+{% block title %}Eliminar {{ kind }} · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="panel-confirm" aria-labelledby="confirm-title">
+    <span class="panel-eyebrow">Confirmar</span>
+    <h1 id="confirm-title">Eliminar {{ kind }}</h1>
+    <p class="panel-confirm-copy">
+        Vas a eliminar <strong>{{ object_name }}</strong>{% if detail %} ({{ detail }}){% endif %}.
+        Esta acción no se puede deshacer.
+    </p>
+
+    {% if warning %}
+        <div class="panel-alert" role="alert">{{ warning }}</div>
+    {% endif %}
+
+    <form method="post" class="panel-confirm-actions">
+        {% csrf_token %}
+        <button class="panel-button panel-button-danger" type="submit"{% if blocked %} disabled{% endif %}>Sí, eliminar</button>
+        <a class="panel-button panel-button-outline" href="{{ cancel_url }}">Cancelar</a>
+    </form>
+</section>
+{% endblock %}

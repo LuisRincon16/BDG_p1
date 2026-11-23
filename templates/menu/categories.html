@@ -1,0 +1,78 @@
+{% extends "panel_base.html" %}
+
+{% block title %}Categorías · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Catálogo</span>
+        <h1>Categorías</h1>
+    </div>
+    <div class="panel-heading-actions">
+        <a class="panel-button panel-button-outline" href="{% url 'menu:manage' %}">Volver a productos</a>
+        <a class="panel-button panel-button-primary" href="{% url 'menu:categories' %}">+ Nueva categoría</a>
+    </div>
+</div>
+
+<div class="panel-layout">
+    <section class="panel-table-card" aria-label="Categorías del menú">
+        <table class="panel-table">
+            <thead>
+                <tr>
+                    <th scope="col">Categoría</th>
+                    <th scope="col">Productos</th>
+                    <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for category in categories %}
+                    <tr{% if editing_category.pk == category.pk %} class="is-editing"{% endif %}>
+                        <td><strong>{{ category.name }}</strong></td>
+                        <td class="panel-muted-cell">{{ category.product_count }} producto{{ category.product_count|pluralize:"s" }}</td>
+                        <td class="panel-actions-cell">
+                            <a class="panel-button panel-button-outline" href="{% url 'menu:categories' %}?editar={{ category.pk }}">Editar</a>
+                            <a class="panel-button panel-button-danger" href="{% url 'menu:category_delete' category.pk %}">Eliminar</a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td class="panel-empty-cell" colspan="3">
+                            Todavía no hay categorías. Crea la primera para poder agregar productos.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <aside class="panel-editor" aria-labelledby="category-editor-title">
+        <h2 class="panel-editor-title" id="category-editor-title">{% if editing_category %}Editar categoría{% else %}Nueva categoría{% endif %}</h2>
+
+        <form method="post" action="{% url 'menu:category_save' %}" class="panel-form">
+            {% csrf_token %}
+            {% if editing_category %}<input type="hidden" name="category_id" value="{{ editing_category.pk }}">{% endif %}
+
+            {% if form.non_field_errors %}
+                <div class="panel-alert" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="panel-field">
+                <label for="{{ form.name.id_for_label }}">Nombre</label>
+                {{ form.name }}
+                {% if form.name.help_text %}<p class="panel-field-help">{{ form.name.help_text }}</p>{% endif %}
+                {% for error in form.name.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <button class="panel-button panel-button-primary panel-button-block" type="submit">
+                {% if editing_category %}Guardar cambios{% else %}Guardar categoría{% endif %}
+            </button>
+
+            {% if editing_category %}
+                <div class="panel-editor-links">
+                    <a href="{% url 'menu:categories' %}">Cancelar edición</a>
+                </div>
+            {% endif %}
+        </form>
+    </aside>
+</div>
+{% endblock %}

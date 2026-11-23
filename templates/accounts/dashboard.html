@@ -17,7 +17,8 @@
     {% if role == "cliente" %}
         <p class="dashboard-copy">Tu cuenta de cliente está lista. Aquí podrás consultar tus pedidos cuando habilitemos esa parte del aplicativo.</p>
     {% elif role == "cajero" %}
-        <p class="dashboard-copy">Tu cuenta de cajero está lista. La gestión de pedidos estará disponible en una siguiente etapa.</p>
+        <p class="dashboard-copy">Tu cuenta de cajero está lista. Desde el panel puedes mantener el menú al día: crear, editar y quitar productos y categorías.</p>
+        <a class="button button-primary dashboard-action" href="{% url 'menu:manage' %}">Gestionar menú</a>
     {% elif role == "cocina" %}
         <p class="dashboard-copy">Tu cuenta de cocina está lista. La pantalla de preparación estará disponible en una siguiente etapa.</p>
     {% else %}

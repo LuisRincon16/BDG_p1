@@ -6,9 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#fff8f0">
     <title>{% block title %}Burger Dog Grill{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=3">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
+    {% block header %}
     <header class="site-header">
         <a class="brand" href="/" aria-label="Burger Dog Grill, inicio">
             <span class="brand-mark" aria-hidden="true">BDG</span>
@@ -24,21 +25,20 @@
             {% endif %}
         </nav>
     </header>
+    {% endblock %}
 
+    {% block main %}
     <main class="page-shell">
-        {% if messages %}
-            <div class="messages" aria-live="polite">
-                {% for message in messages %}
-                    <p class="message {{ message.tags }}">{{ message }}</p>
-                {% endfor %}
-            </div>
-        {% endif %}
+        {% include "includes/messages.html" %}
         {% block content %}{% endblock %}
     </main>
+    {% endblock %}
 
+    {% block footer %}
     <footer class="site-footer">
         <span>Burger Dog Grill</span>
         <span>Hecho para pedir fácil.</span>
     </footer>
+    {% endblock %}
 </body>
 </html>

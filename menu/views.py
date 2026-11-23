@@ -1,21 +1,61 @@
-from django.shortcuts import render
-
-# Create your views here.
+from functools import wraps
 from itertools import groupby
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Q
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from accounts.constants import CLIENT_GROUP
+from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
 
+from .forms import CategoryForm, ProductForm
 from .models import Category, Product
 
 
-def catalog(request):
-    categories = Category.objects.all()
+def _can_manage_menu(user):
+    """Solo cajeros y administradores pueden editar el menú."""
+    return user.is_authenticated and (
+        user.is_superuser or user.groups.filter(name=CASHIER_GROUP).exists()
+    )
+
+
+def _can_see_panel(user):
+    """El personal del restaurante (cajeros y cocina) entra al panel."""
+    return user.is_authenticated and (
+        user.is_superuser
+        or user.groups.filter(name__in=[CASHIER_GROUP, KITCHEN_GROUP]).exists()
+    )
+
+
+def menu_manager_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not _can_manage_menu(request.user):
+            raise PermissionDenied("Solo las cuentas de cajero pueden gestionar el menú.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def panel_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not _can_see_panel(request.user):
+            raise PermissionDenied("Esta sección es para el personal del restaurante.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def _catalog_products(request, categories):
+    """Aplica la búsqueda y el filtro por categoría que llegan en la URL."""
     products = Product.objects.select_related("category").order_by(
         "category__name", "name"
     )
@@ -34,12 +74,33 @@ def catalog(request):
         if selected_category:
             products = products.filter(category=selected_category)
 
-    grouped_products = [
+    return products, search_query, selected_category
+
+
+def _grouped_products(products):
+    return [
         {"category": category, "products": list(category_products)}
         for category, category_products in groupby(
             products, key=lambda product: product.category
         )
     ]
+
+
+def _back_to_manage(request):
+    """Vuelve al panel conservando la vista actual, solo si la URL es del propio sitio."""
+    next_url = request.POST.get("next", "")
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect("menu:manage")
+
+
+def catalog(request):
+    categories = Category.objects.all()
+    products, search_query, selected_category = _catalog_products(request, categories)
 
     cart = request.session.get("cart", {})
     cart_item_count = (
@@ -57,11 +118,12 @@ def catalog(request):
         "menu/catalog.html",
         {
             "categories": categories,
-            "grouped_products": grouped_products,
+            "grouped_products": _grouped_products(products),
             "search_query": search_query,
             "selected_category": selected_category,
             "cart_item_count": cart_item_count,
             "can_order": can_order,
+            "can_manage": _can_manage_menu(request.user),
         },
     )
 
@@ -92,3 +154,183 @@ def add_to_cart(request, product_id):
         messages.success(request, f"Agregamos {product.name} a tu pedido.")
 
     return redirect("home")
+
+
+@panel_required
+def orders(request):
+    """Pantalla de pedidos del personal. Los pedidos aún no están implementados."""
+    return render(request, "menu/orders.html", {"panel_section": "orders"})
+
+
+def _manage_context(request, form=None, product=None):
+    return {
+        "panel_section": "manage",
+        "products": Product.objects.select_related("category").order_by(
+            "category__name", "name"
+        ),
+        "categories": Category.objects.all(),
+        "form": form if form is not None else ProductForm(instance=product),
+        "editing_product": product,
+    }
+
+
+@menu_manager_required
+def manage_menu(request):
+    product = None
+    editing_id = request.GET.get("editar", "")
+    if editing_id.isdigit():
+        product = get_object_or_404(Product, pk=int(editing_id))
+
+    return render(request, "menu/manage.html", _manage_context(request, product=product))
+
+
+@menu_manager_required
+@require_POST
+def product_save(request):
+    product_id = request.POST.get("product_id", "")
+    product = (
+        get_object_or_404(Product, pk=int(product_id)) if product_id.isdigit() else None
+    )
+
+    form = ProductForm(request.POST, request.FILES, instance=product)
+    if form.is_valid():
+        saved = form.save()
+        messages.success(
+            request,
+            f"Guardamos {saved.name} en el menú."
+            if product
+            else f"Agregamos {saved.name} al menú.",
+        )
+        return redirect(f"{reverse('menu:manage')}?editar={saved.pk}")
+
+    messages.error(request, "Revisa los campos marcados para poder guardar.")
+    return render(
+        request,
+        "menu/manage.html",
+        _manage_context(request, form=form, product=product),
+    )
+
+
+@menu_manager_required
+def product_delete(request, product_id):
+    product = get_object_or_404(Product, pk=product_id)
+
+    if request.method == "POST":
+        name = product.name
+        product.delete()
+        messages.success(request, f"Eliminamos {name} del menú.")
+        return redirect("menu:manage")
+
+    return render(
+        request,
+        "menu/confirm_delete.html",
+        {
+            "panel_section": "manage",
+            "kind": "producto",
+            "object_name": product.name,
+            "detail": product.category.name,
+            "cancel_url": reverse("menu:manage"),
+        },
+    )
+
+
+@menu_manager_required
+@require_POST
+def product_toggle(request, product_id):
+    product = get_object_or_404(Product, pk=product_id)
+    product.is_available = not product.is_available
+    product.save(update_fields=["is_available", "updated_at"])
+    messages.success(
+        request,
+        f"{product.name} quedó {'disponible' if product.is_available else 'agotado'}.",
+    )
+    return _back_to_manage(request)
+
+
+def _categories_context(request, form=None, category=None):
+    return {
+        "panel_section": "manage",
+        "categories": Category.objects.annotate(product_count=Count("products")),
+        "form": form if form is not None else CategoryForm(instance=category),
+        "editing_category": category,
+    }
+
+
+@menu_manager_required
+def categories(request):
+    category = None
+    editing_id = request.GET.get("editar", "")
+    if editing_id.isdigit():
+        category = get_object_or_404(Category, pk=int(editing_id))
+
+    return render(
+        request,
+        "menu/categories.html",
+        _categories_context(request, category=category),
+    )
+
+
+@menu_manager_required
+@require_POST
+def category_save(request):
+    category_id = request.POST.get("category_id", "")
+    category = (
+        get_object_or_404(Category, pk=int(category_id)) if category_id.isdigit() else None
+    )
+
+    form = CategoryForm(request.POST, instance=category)
+    if form.is_valid():
+        saved = form.save()
+        messages.success(request, f"Guardamos la categoría {saved.name}.")
+        return redirect(f"{reverse('menu:categories')}?editar={saved.pk}")
+
+    messages.error(request, "Revisa los campos marcados para poder guardar.")
+    return render(
+        request,
+        "menu/categories.html",
+        _categories_context(request, form=form, category=category),
+    )
+
+
+@menu_manager_required
+def category_delete(request, category_id):
+    category = get_object_or_404(Category, pk=category_id)
+    product_count = category.products.count()
+
+    if request.method == "POST":
+        if product_count:
+            messages.error(
+                request,
+                "No se puede eliminar una categoría que todavía tiene productos.",
+            )
+            return redirect("menu:categories")
+        name = category.name
+        try:
+            category.delete()
+        except ProtectedError:
+            messages.error(
+                request,
+                "No se puede eliminar la categoría porque tiene productos asociados.",
+            )
+            return redirect("menu:categories")
+        messages.success(request, f"Eliminamos la categoría {name}.")
+        return redirect("menu:categories")
+
+    return render(
+        request,
+        "menu/confirm_delete.html",
+        {
+            "panel_section": "manage",
+            "kind": "categoría",
+            "object_name": category.name,
+            "detail": f"{product_count} producto{'' if product_count == 1 else 's'}",
+            "cancel_url": reverse("menu:categories"),
+            "blocked": bool(product_count),
+            "warning": (
+                "Esta categoría todavía tiene productos. Muévelos a otra categoría o "
+                "elimínalos antes de borrarla."
+                if product_count
+                else ""
+            ),
+        },
+    )
