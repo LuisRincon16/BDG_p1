@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#fff8f0">
     <title>{% block title %}Burger Dog Grill{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/site.css' %}">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=2">
 </head>
 <body>
     <header class="site-header">
@@ -14,7 +14,15 @@
             <span class="brand-mark" aria-hidden="true">BDG</span>
             <span class="brand-name">Burger Dog <span>Grill</span></span>
         </a>
-        <span class="header-note">Garzón · Huila</span>
+        <nav class="header-nav" aria-label="Navegación principal">
+            <a class="header-menu-link" href="{% url 'home' %}">Menú</a>
+            {% if user.is_authenticated %}
+                <a href="{% url 'accounts:dashboard' %}">Mi cuenta</a>
+            {% else %}
+                <a href="{% url 'accounts:login' %}?next={% url 'home' %}">Iniciar sesión</a>
+                <a class="header-register" href="{% url 'accounts:register' %}">Crear cuenta</a>
+            {% endif %}
+        </nav>
     </header>
 
     <main class="page-shell">

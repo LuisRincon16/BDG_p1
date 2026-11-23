@@ -6,6 +6,7 @@
 <section class="dashboard-card" aria-labelledby="page-title">
     <div class="dashboard-topline">
         <span class="role-tag">{{ role|title }}</span>
+        <a class="back-menu-link" href="{% url 'home' %}">← Volver al menú</a>
         <form method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}
             <button class="button button-quiet" type="submit">Cerrar sesión</button>

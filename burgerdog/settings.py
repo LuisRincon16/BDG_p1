@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "accounts.apps.AccountsConfig",
+    "menu.apps.MenuConfig",
 ]
 
 MIDDLEWARE = [
@@ -114,6 +115,69 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+# Almacenamiento de imágenes.
+# En local se usa la carpeta media/. En producción se usa Supabase Storage,
+# porque el disco de Render es temporal y las imágenes subidas se perderían.
+supabase_s3_endpoint = os.environ.get("SUPABASE_S3_ENDPOINT", "").strip().rstrip("/")
+supabase_storage_bucket = os.environ.get("SUPABASE_STORAGE_BUCKET", "").strip()
+supabase_storage_public_url = (
+    os.environ.get("SUPABASE_STORAGE_PUBLIC_URL", "").strip().rstrip("/")
+)
+# Si no se indica la URL pública, se deduce del endpoint S3:
+# https://<ref>.supabase.co/storage/v1/s3 -> https://<ref>.supabase.co/storage/v1/object/public/<bucket>
+if not supabase_storage_public_url and supabase_s3_endpoint.endswith("/storage/v1/s3"):
+    supabase_storage_public_url = (
+        supabase_s3_endpoint[: -len("/s3")] + f"/object/public/{supabase_storage_bucket}"
+    )
+supabase_storage_configured = all(
+    [
+        supabase_s3_endpoint,
+        os.environ.get("SUPABASE_S3_ACCESS_KEY"),
+        os.environ.get("SUPABASE_S3_SECRET_KEY"),
+        supabase_storage_bucket,
+        supabase_storage_public_url,
+    ]
+)
+
+if supabase_storage_configured:
+    default_storage = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "access_key": os.environ["SUPABASE_S3_ACCESS_KEY"],
+            "secret_key": os.environ["SUPABASE_S3_SECRET_KEY"],
+            "bucket_name": supabase_storage_bucket,
+            "endpoint_url": supabase_s3_endpoint,
+            "region_name": os.environ.get("SUPABASE_S3_REGION", "us-east-1"),
+            "custom_domain": supabase_storage_public_url.split("://", 1)[-1],
+            "querystring_auth": False,
+            "default_acl": None,
+            "file_overwrite": False,
+            "addressing_style": "path",
+            "signature_version": "s3v4",
+            "object_parameters": {"CacheControl": "max-age=86400"},
+        },
+    }
+else:
+    default_storage = {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    }
+
+if DEBUG:
+    staticfiles_storage = {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    }
+else:
+    staticfiles_storage = {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    }
+
+STORAGES = {
+    "default": default_storage,
+    "staticfiles": staticfiles_storage,
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -132,11 +196,3 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
-    STORAGES = {
-        "default": {
-            "BACKEND": "django.core.files.storage.FileSystemStorage",
-        },
-        "staticfiles": {
-            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-        },
-    }

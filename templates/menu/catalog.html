@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Menú · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="catalog" aria-labelledby="page-title">
+    <div class="catalog-heading">
+        <div>
+            <p class="eyebrow">Burger Dog Grill · Garzón</p>
+            <h1 id="page-title">Nuestro menú</h1>
+            <p class="catalog-intro">Elige algo rico y disfruta. Estos son nuestros productos disponibles y sus precios.</p>
+        </div>
+        {% if can_order %}
+            <div class="cart-count" aria-live="polite">Mi pedido <strong>{{ cart_item_count }}</strong></div>
+        {% endif %}
+    </div>
+
+    <div class="catalog-panel">
+        <form method="get" class="catalog-search" role="search">
+            <div class="search-input-wrap">
+                <label class="visually-hidden" for="product-search">Buscar en el menú</label>
+                <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8a7d71" aria-hidden="true" focusable="false">
+                    <circle cx="10.8" cy="10.8" r="6.8"></circle>
+                    <path d="m16 16 4.2 4.2"></path>
+                </svg>
+                <input id="product-search" type="search" name="q" value="{{ search_query }}" placeholder="¿Qué se te antoja hoy?">
+                {% if selected_category %}<input type="hidden" name="categoria" value="{{ selected_category.pk }}">{% endif %}
+            </div>
+            <button class="button button-primary" type="submit">Buscar</button>
+        </form>
+
+        <nav class="category-nav" aria-label="Categorías del menú">
+            <a class="category-chip{% if not selected_category %} is-selected{% endif %}" href="{% url 'home' %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}">Todo</a>
+            {% for category in categories %}
+                <a class="category-chip{% if selected_category.pk == category.pk %} is-selected{% endif %}"
+                   href="?categoria={{ category.pk }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}">
+                    {{ category.name }}
+                </a>
+            {% endfor %}
+        </nav>
+
+        {% for group in grouped_products %}
+            <section class="product-section" aria-labelledby="category-{{ group.category.pk }}">
+                <div class="section-heading">
+                    <h2 id="category-{{ group.category.pk }}">{{ group.category.name }}</h2>
+                    <span>{{ group.products|length }} producto{{ group.products|length|pluralize:"s" }}</span>
+                </div>
+                <div class="product-grid">
+                    {% for product in group.products %}
+                        <article class="product-card">
+                            <div class="product-media">
+                                {% if product.image %}
+                                    <img class="product-image" src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy" decoding="async">
+                                {% else %}
+                                    <div class="product-image-empty">Imagen próximamente</div>
+                                {% endif %}
+                            </div>
+                            <div class="product-body">
+                                <div class="product-title-row">
+                                    <h3>{{ product.name }}</h3>
+                                    {% if not product.is_available %}<span class="availability">Agotado</span>{% endif %}
+                                </div>
+                                <p class="product-description">{% if product.description %}{{ product.description }}{% else %}<span class="description-placeholder">Una opción deliciosa para disfrutar.</span>{% endif %}</p>
+                                <div class="product-footer">
+                                    <strong class="product-price">${{ product.price|floatformat:0 }}</strong>
+                                    {% if product.is_available %}
+                                        {% if can_order %}
+                                            <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">
+                                                {% csrf_token %}
+                                                <button class="button button-primary button-small" type="submit">Agregar</button>
+                                            </form>
+                                        {% elif not user.is_authenticated %}
+                                            <a class="button button-primary button-small" href="{% url 'accounts:login' %}?next={% url 'home' %}">Inicia sesión</a>
+                                        {% else %}
+                                            <button class="button button-disabled button-small" type="button" disabled>Solo clientes</button>
+                                        {% endif %}
+                                    {% else %}
+                                        <button class="button button-disabled button-small" type="button" disabled>No disponible</button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% empty %}
+            <div class="empty-catalog">
+                {% if search_query %}
+                    <h2>No encontramos productos</h2>
+                    <p>Prueba con otro nombre o revisa las demás categorías.</p>
+                {% else %}
+                    <h2>Aún no hay productos en esta categoría</h2>
+                    <p>Cuando agreguemos productos desde administración, aparecerán aquí.</p>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

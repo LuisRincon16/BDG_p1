@@ -24,3 +24,7 @@ python manage.py runserver
 Después abre `http://127.0.0.1:8000/`. Django pide el correo y la contraseña del administrador en la terminal. Para crear cuentas de cajero o cocina, entra al panel `/admin/` y asígnales el grupo correspondiente.
 
 La configuración de despliegue está en `render.yaml`. Las claves y la dirección de la base de datos se agregan en Render; no se guardan en este repositorio.
+
+Las imágenes de los productos se guardan en Supabase Storage cuando el proyecto
+corre en Render. Para configurarlo y subir las fotos que ya existen, sigue
+[`GUIA_IMAGENES_SUPABASE.md`](GUIA_IMAGENES_SUPABASE.md).
