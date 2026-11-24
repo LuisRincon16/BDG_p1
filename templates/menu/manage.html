@@ -37,7 +37,7 @@
                             </div>
                         </td>
                         <td class="panel-muted-cell">{{ product.category.name }}</td>
-                        <td>${{ product.price|floatformat:0 }}</td>
+                        <td>${{ product.price|floatformat:"0g" }}</td>
                         <td>
                             <form method="post" action="{% url 'menu:product_toggle' product.pk %}">
                                 {% csrf_token %}

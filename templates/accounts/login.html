@@ -1,45 +1,46 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Ingresar · Burger Dog Grill{% endblock %}
 
-{% block content %}
-<section class="auth-layout" aria-labelledby="page-title">
-    <div class="auth-intro">
+{% block main %}
+<main class="auth-split">
+    <section class="auth-intro" aria-labelledby="page-title">
+        <img class="auth-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="96" height="96">
         <p class="eyebrow">Tu próximo antojo empieza aquí</p>
         <h1 id="page-title">Qué bueno verte de nuevo.</h1>
         <p class="intro-copy">Ingresa a tu cuenta para continuar. Si haces parte del equipo, usa también tu correo y contraseña asignados.</p>
-        <div class="intro-note">
-            <span class="note-dot" aria-hidden="true"></span>
-            <span>Pedidos con sabor de Garzón</span>
+        <span class="badge">Ganadores Burger Master 2026</span>
+    </section>
+
+    <section class="auth-form-side">
+        {% include "includes/messages.html" %}
+        <div class="auth-card">
+            <div class="card-heading">
+                <p class="eyebrow">Bienvenido</p>
+                <h2>Iniciar sesión</h2>
+                <p>Escribe los datos de tu cuenta.</p>
+            </div>
+
+            <form method="post" class="form-stack">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                {% for field in form %}
+                    <div class="form-field">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                {% endfor %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <button class="button button-primary" type="submit">Ingresar</button>
+            </form>
+
+            <p class="auth-switch">¿Aún no tienes cuenta? <a href="{% url 'accounts:register' %}">Crear cuenta de cliente</a></p>
+            <p class="staff-hint">¿Eres parte del restaurante? El administrador debe crear tu cuenta.</p>
         </div>
-    </div>
-
-    <div class="auth-card">
-        <div class="card-heading">
-            <p class="eyebrow">Bienvenido</p>
-            <h2>Iniciar sesión</h2>
-            <p>Escribe los datos de tu cuenta.</p>
-        </div>
-
-        <form method="post" class="form-stack">
-            {% csrf_token %}
-            {% if form.non_field_errors %}
-                <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
-            {% endif %}
-            {% for field in form %}
-                <div class="form-field">
-                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                    {{ field }}
-                    {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
-                </div>
-            {% endfor %}
-            <input type="hidden" name="next" value="{{ next }}">
-            <button class="button button-primary" type="submit">Ingresar</button>
-        </form>
-
-        <p class="auth-switch">¿Aún no tienes cuenta? <a href="{% url 'accounts:register' %}">Crear cuenta de cliente</a></p>
-        <p class="auth-switch"><a class="back-menu-link" href="{% url 'home' %}">← Volver al menú</a></p>
-        <p class="staff-hint">¿Eres parte del restaurante? El administrador debe crear tu cuenta.</p>
-    </div>
-</section>
+    </section>
+</main>
 {% endblock %}

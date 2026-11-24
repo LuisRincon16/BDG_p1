@@ -4,24 +4,27 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#fff8f0">
+    <meta name="theme-color" content="#1a1410">
     <title>{% block title %}Burger Dog Grill{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=4">
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block header %}
     <header class="site-header">
-        <a class="brand" href="/" aria-label="Burger Dog Grill, inicio">
-            <span class="brand-mark" aria-hidden="true">BDG</span>
-            <span class="brand-name">Burger Dog <span>Grill</span></span>
+        <a class="brand" href="{% url 'home' %}" aria-label="Burger Dog Grill, inicio">
+            <img class="brand-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="48" height="48">
+            <span class="brand-name">Burger Dog Grill</span>
         </a>
         <nav class="header-nav" aria-label="Navegación principal">
-            <a class="header-menu-link" href="{% url 'home' %}">Menú</a>
+            <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Menú</a>
             {% if user.is_authenticated %}
-                <a href="{% url 'accounts:dashboard' %}">Mi cuenta</a>
+                <a href="{% url 'accounts:dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>Mi cuenta</a>
             {% else %}
                 <a href="{% url 'accounts:login' %}?next={% url 'home' %}">Iniciar sesión</a>
-                <a class="header-register" href="{% url 'accounts:register' %}">Crear cuenta</a>
+            {% endif %}
+            <span class="header-location">Garzón · Huila</span>
+            {% if not user.is_authenticated %}
+                <a class="header-cta" href="{% url 'accounts:register' %}">Crear cuenta</a>
             {% endif %}
         </nav>
     </header>

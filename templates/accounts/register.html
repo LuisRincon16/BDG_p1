@@ -1,46 +1,48 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Crear cuenta · Burger Dog Grill{% endblock %}
 
-{% block content %}
-<section class="auth-layout register-layout" aria-labelledby="page-title">
-    <div class="auth-intro">
+{% block main %}
+<main class="auth-split">
+    <section class="auth-intro" aria-labelledby="page-title">
+        <img class="auth-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="96" height="96">
         <p class="eyebrow">Una cuenta, pedidos más fáciles</p>
-        <h1>Lo bueno está por comenzar.</h1>
+        <h1 id="page-title">Lo bueno está por comenzar.</h1>
         <p class="intro-copy">Crea tu cuenta de cliente. Guardamos tus datos de contacto y dirección para que estén listos cuando quieras pedir.</p>
-        <div class="intro-note">
-            <span class="note-dot" aria-hidden="true"></span>
-            <span>Tu cuenta es personal</span>
-        </div>
-    </div>
+        <span class="badge">Ganadores Burger Master 2026</span>
+    </section>
 
-    <div class="auth-card">
-        <div class="card-heading">
-            <p class="eyebrow">Registro de cliente</p>
-            <h2>Crear cuenta</h2>
-            <p>Completa tus datos para continuar.</p>
-        </div>
-
-        <form method="post" class="form-stack">
-            {% csrf_token %}
-            {% if form.non_field_errors %}
-                <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
-            {% endif %}
-            <div class="form-grid">
-                {% for field in form %}
-                    <div class="form-field{% if field.name == 'delivery_address' %} field-wide{% endif %}">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.help_text %}<div class="form-help">{{ field.help_text }}</div>{% endif %}
-                        {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
-                    </div>
-                {% endfor %}
+    <section class="auth-form-side">
+        {% include "includes/messages.html" %}
+        <div class="auth-card register-card">
+            <div class="card-heading">
+                <p class="eyebrow">Registro de cliente</p>
+                <h2>Crear cuenta</h2>
+                <p>Completa tus datos para continuar.</p>
             </div>
-            <button class="button button-primary" type="submit">Crear mi cuenta</button>
-        </form>
 
-        <p class="auth-switch">¿Ya tienes una cuenta? <a href="{% url 'accounts:login' %}">Iniciar sesión</a></p>
-        <p class="staff-hint">Este registro es únicamente para clientes.</p>
-    </div>
-</section>
+            <form method="post" class="form-stack">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="form-grid">
+                    {% for field in form %}
+                        <div class="form-field{% if field.name == 'delivery_address' %} field-wide{% endif %}">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.help_text %}<div class="form-help">{{ field.help_text }}</div>{% endif %}
+                            {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+                <button class="button button-primary" type="submit">Crear mi cuenta</button>
+            </form>
+
+            <p class="auth-switch">¿Ya tienes una cuenta? <a href="{% url 'accounts:login' %}">Iniciar sesión</a></p>
+            <p class="staff-hint">Este registro es únicamente para clientes.</p>
+        </div>
+    </section>
+</main>
 {% endblock %}

@@ -2,22 +2,28 @@
 
 {% block title %}Menú · Burger Dog Grill{% endblock %}
 
-{% block content %}
-<section class="catalog" aria-labelledby="page-title">
-    <div class="catalog-heading">
-        <div>
-            <p class="eyebrow">Burger Dog Grill · Garzón</p>
-            <h1 id="page-title">Nuestro menú</h1>
-            <p class="catalog-intro">Elige algo rico y disfruta. Estos son nuestros productos disponibles y sus precios.</p>
+{% block main %}
+<section class="menu-hero" aria-labelledby="page-title">
+    <div class="menu-hero-inner">
+        <div class="menu-hero-text">
+            <p class="eyebrow">Domicilios 313 395 4463 · Garzón, Huila</p>
+            <h1 id="page-title">Burgers y Dogs<br>con mucho queso</h1>
         </div>
-        {% if can_order %}
-            <div class="cart-count" aria-live="polite">Mi pedido <strong>{{ cart_item_count }}</strong></div>
-        {% elif can_manage %}
-            <a class="button button-outline button-small" href="{% url 'menu:manage' %}">Gestión del menú</a>
-        {% endif %}
+        <div class="menu-hero-side">
+            <span class="badge">Ganadores Burger Master 2026</span>
+            {% if can_order %}
+                <span class="cart-count" aria-live="polite">Mi pedido ({{ cart_item_count }})</span>
+            {% elif can_manage %}
+                <a class="button button-primary button-small" href="{% url 'menu:manage' %}">Gestión del menú</a>
+            {% endif %}
+        </div>
     </div>
+</section>
 
-    <div class="catalog-panel">
+<main class="page-shell">
+    {% include "includes/messages.html" %}
+    <section class="catalog" aria-label="Productos del menú">
+    <div class="catalog-tools">
         <form method="get" class="catalog-search" role="search">
             <div class="search-input-wrap">
                 <label class="visually-hidden" for="product-search">Buscar en el menú</label>
@@ -40,6 +46,7 @@
                 </a>
             {% endfor %}
         </nav>
+    </div>
 
         {% for group in grouped_products %}
             <section class="product-section" aria-labelledby="category-{{ group.category.pk }}">
@@ -64,7 +71,7 @@
                                 </div>
                                 <p class="product-description">{% if product.description %}{{ product.description }}{% else %}<span class="description-placeholder">Una opción deliciosa para disfrutar.</span>{% endif %}</p>
                                 <div class="product-footer">
-                                    <strong class="product-price">${{ product.price|floatformat:0 }}</strong>
+                                    <strong class="product-price">${{ product.price|floatformat:"0g" }}</strong>
                                     {% if product.is_available %}
                                         {% if can_order %}
                                             <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">
@@ -98,6 +105,6 @@
                 {% endif %}
             </div>
         {% endfor %}
-    </div>
-</section>
+    </section>
+</main>
 {% endblock %}
