@@ -64,6 +64,48 @@ class MenuManagementTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Product.objects.filter(name="Perro sencillo").exists())
 
+    def _save_with_promo(self, promo_price):
+        return self.client.post(
+            reverse("menu:product_save"),
+            {
+                "product_id": str(self.product.pk),
+                "name": self.product.name,
+                "description": self.product.description,
+                "price": "30000",
+                "promo_price": promo_price,
+                "category": str(self.category.pk),
+            },
+        )
+
+    def test_cashier_puts_product_on_promo_and_removes_it(self):
+        self.client.force_login(self.cashier)
+        self.assertEqual(self._save_with_promo("25000").status_code, 302)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.promo_price, 25000)
+
+        for language in ("es", "en"):
+            catalog = self.client.get(reverse("home"), HTTP_ACCEPT_LANGUAGE=language)
+            self.assertContains(catalog, "Promo")
+            self.assertContains(catalog, "$25.000")
+            self.assertContains(catalog, "$30.000")
+
+        self.assertEqual(self._save_with_promo("").status_code, 302)
+        self.product.refresh_from_db()
+        self.assertIsNone(self.product.promo_price)
+
+    def test_sold_out_product_is_greyed_out_in_catalog(self):
+        self.assertNotContains(self.client.get(reverse("home")), "is-sold-out")
+        Product.objects.filter(pk=self.product.pk).update(is_available=False)
+        self.assertContains(self.client.get(reverse("home")), "product-card is-sold-out")
+
+    def test_promo_must_be_lower_than_price(self):
+        self.client.force_login(self.cashier)
+        response = self._save_with_promo("30000")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "La promoción debe ser menor que el precio normal.")
+        self.product.refresh_from_db()
+        self.assertIsNone(self.product.promo_price)
+
     def test_invalid_product_shows_errors(self):
         self.client.force_login(self.cashier)
         response = self.client.post(

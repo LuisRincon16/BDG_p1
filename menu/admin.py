@@ -11,7 +11,7 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ("name", "category", "price", "is_available", "updated_at")
+    list_display = ("name", "category", "price", "promo_price", "is_available", "updated_at")
     list_filter = ("category", "is_available")
     search_fields = ("name", "description")
     list_editable = ("is_available",)

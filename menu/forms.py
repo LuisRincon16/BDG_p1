@@ -18,7 +18,7 @@ class CategoryForm(forms.ModelForm):
 class ProductForm(forms.ModelForm):
     class Meta:
         model = Product
-        fields = ("name", "category", "description", "price", "image")
+        fields = ("name", "category", "description", "price", "promo_price", "image")
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "Hamburguesa mixta"}),
             "description": forms.Textarea(
@@ -28,10 +28,12 @@ class ProductForm(forms.ModelForm):
                 }
             ),
             "price": forms.NumberInput(attrs={"min": "1", "step": "1", "placeholder": "18000"}),
+            "promo_price": forms.NumberInput(attrs={"min": "1", "step": "1", "placeholder": "15000"}),
             "image": forms.FileInput(attrs={"accept": "image/*"}),
         }
         help_texts = {
             "price": "En pesos colombianos, sin puntos ni comas.",
+            "promo_price": "Déjalo vacío si el producto no está en promoción.",
         }
 
     def __init__(self, *args, **kwargs):

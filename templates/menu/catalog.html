@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load pesos %}
 
 {% block title %}Menú · Burger Dog Grill{% endblock %}
 
@@ -56,7 +57,7 @@
                 </div>
                 <div class="product-grid">
                     {% for product in group.products %}
-                        <article class="product-card">
+                        <article class="product-card{% if not product.is_available %} is-sold-out{% endif %}">
                             <div class="product-media">
                                 {% if product.image %}
                                     <img class="product-image" src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy" decoding="async">
@@ -67,11 +68,18 @@
                             <div class="product-body">
                                 <div class="product-title-row">
                                     <h3>{{ product.name }}</h3>
-                                    {% if not product.is_available %}<span class="availability">Agotado</span>{% endif %}
+                                    {% if not product.is_available %}<span class="availability">Agotado</span>{% elif product.promo_price %}<span class="promo-tag">Promo</span>{% endif %}
                                 </div>
                                 <p class="product-description">{% if product.description %}{{ product.description }}{% else %}<span class="description-placeholder">Una opción deliciosa para disfrutar.</span>{% endif %}</p>
                                 <div class="product-footer">
-                                    <strong class="product-price">${{ product.price|floatformat:"0g" }}</strong>
+                                    <span class="product-price">
+                                        {% if product.promo_price %}
+                                            <strong>{{ product.promo_price|pesos }}</strong>
+                                            <s class="old-price"><span class="visually-hidden">Antes </span>{{ product.price|pesos }}</s>
+                                        {% else %}
+                                            <strong>{{ product.price|pesos }}</strong>
+                                        {% endif %}
+                                    </span>
                                     {% if product.is_available %}
                                         {% if can_order %}
                                             <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">

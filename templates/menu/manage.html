@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load pesos %}
 
 {% block title %}Gestión del menú · Panel Burger Dog Grill{% endblock %}
 
@@ -37,7 +38,15 @@
                             </div>
                         </td>
                         <td class="panel-muted-cell">{{ product.category.name }}</td>
-                        <td>${{ product.price|floatformat:"0g" }}</td>
+                        <td>
+                            {% if product.promo_price %}
+                                <span class="panel-promo-tag">Promo</span>
+                                <strong>{{ product.promo_price|pesos }}</strong>
+                                <s class="panel-muted-cell"><span class="visually-hidden">Antes </span>{{ product.price|pesos }}</s>
+                            {% else %}
+                                {{ product.price|pesos }}
+                            {% endif %}
+                        </td>
                         <td>
                             <form method="post" action="{% url 'menu:product_toggle' product.pk %}">
                                 {% csrf_token %}
@@ -107,10 +116,17 @@
                     {% for error in form.price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
                 </div>
                 <div class="panel-field">
-                    <label for="{{ form.category.id_for_label }}">Categoría</label>
-                    {{ form.category }}
-                    {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+                    <label for="{{ form.promo_price.id_for_label }}">Precio de promoción</label>
+                    {{ form.promo_price }}
+                    {% for error in form.promo_price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
                 </div>
+            </div>
+            <p class="panel-field-help">{{ form.promo_price.help_text }}</p>
+
+            <div class="panel-field">
+                <label for="{{ form.category.id_for_label }}">Categoría</label>
+                {{ form.category }}
+                {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
             </div>
 
             <button class="panel-button panel-button-primary panel-button-block" type="submit">
