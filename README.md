@@ -2,6 +2,10 @@
 
 Aplicación web para apoyar los pedidos a domicilio de Burger Dog Grill, en Garzón, Huila. Es un proyecto académico que sigue en desarrollo. Por ahora tiene registro de clientes e inicio de sesión.
 
+**Sitio en línea:** https://burger-dog-grill.onrender.com/
+
+> Está en el plan gratuito de Render: si nadie la ha abierto en un rato, la primera carga puede tardar cerca de un minuto.
+
 ## Tecnologías
 
 - Python y Django
