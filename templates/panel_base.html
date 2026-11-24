@@ -13,6 +13,7 @@
         <a href="{% url 'menu:orders' %}"{% if panel_section == 'orders' %} class="is-active" aria-current="page"{% endif %}>Pedidos</a>
         <a href="{% url 'menu:manage' %}"{% if panel_section == 'manage' %} class="is-active" aria-current="page"{% endif %}>Gestión del menú</a>
         <a class="panel-profile" href="{% url 'accounts:dashboard' %}">Mi perfil</a>
+        <a class="panel-button panel-button-primary panel-back-menu" href="{% url 'home' %}">← Ver menú</a>
     </nav>
 </header>
 {% endblock %}

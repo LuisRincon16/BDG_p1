@@ -277,6 +277,8 @@ a:hover { color: #3a2203; }
 .panel-body .panel-nav a.is-active { color: var(--panel-amber); font-weight: 700; }
 .panel-body .panel-nav .panel-profile { color: #d9cdb0; font-size: 13px; }
 .panel-body .panel-nav .panel-profile:hover { color: var(--panel-amber); }
+.panel-body .panel-nav .panel-back-menu { min-height: 44px; padding: 0 18px; color: var(--panel-ink); }
+.panel-body .panel-nav .panel-back-menu:hover { color: var(--panel-ink); background: #d99406; }
 
 .panel-main { flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 32px 48px 64px; }
 .panel-body .messages { margin: 0; }

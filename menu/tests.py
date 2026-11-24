@@ -34,6 +34,7 @@ class MenuManagementTests(TestCase):
         response = self.client.get(reverse("menu:manage"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Gestión del menú")
+        self.assertContains(response, f'href="{reverse("home")}">← Ver menú')
 
     def test_customer_cannot_manage_menu(self):
         self.client.force_login(self.client_user)
