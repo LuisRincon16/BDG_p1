@@ -64,7 +64,15 @@
                                 </div>
                                 <p class="product-description">{% if product.description %}{{ product.description }}{% else %}<span class="description-placeholder">Una opción deliciosa para disfrutar.</span>{% endif %}</p>
                                 <div class="product-footer">
-                                    <strong class="product-price">${{ product.price|floatformat:0 }}</strong>
+                                    {% if product.has_promo %}
+                                        <div class="product-pricing">
+                                            <span class="promo-badge">Promoción −{{ product.discount_percent }}%</span>
+                                            <span class="product-price-old"><span class="visually-hidden">Precio original: </span><s>${{ product.price|floatformat:0 }}</s></span>
+                                            <strong class="product-price product-price-promo"><span class="visually-hidden">Precio con promoción: </span>${{ product.promo_price|floatformat:0 }}</strong>
+                                        </div>
+                                    {% else %}
+                                        <strong class="product-price">${{ product.price|floatformat:0 }}</strong>
+                                    {% endif %}
                                     {% if product.is_available %}
                                         {% if can_order %}
                                             <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">

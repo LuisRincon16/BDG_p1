@@ -120,3 +120,71 @@ class MenuManagementTests(TestCase):
         self.client.force_login(self.client_user)
         self.client.post(url)
         self.assertEqual(self.client.session.get("cart"), {str(self.product.pk): 1})
+
+
+class ProductPromotionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.get(name="Hamburguesas")
+        cls.product = Product.objects.create(
+            category=cls.category,
+            name="Hamburguesa mixta",
+            description="Carne y pollo",
+            price=30000,
+        )
+        cls.cashier = User.objects.create_user(email="cajero@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    def _save(self, promo_price):
+        self.client.force_login(self.cashier)
+        return self.client.post(
+            reverse("menu:product_save"),
+            {
+                "product_id": str(self.product.pk),
+                "name": self.product.name,
+                "description": self.product.description,
+                "price": "30000",
+                "promo_price": promo_price,
+                "category": str(self.category.pk),
+            },
+        )
+
+    def test_promo_higher_than_price_shows_error(self):
+        response = self._save("35000")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "El precio de promoción debe ser menor al precio original.")
+        self.product.refresh_from_db()
+        self.assertIsNone(self.product.promo_price)
+
+    def test_promo_equal_to_price_shows_error(self):
+        response = self._save("30000")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "El precio de promoción debe ser menor al precio original.")
+
+    def test_valid_promo_is_saved(self):
+        response = self._save("24000")
+        self.assertEqual(response.status_code, 302)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.promo_price, 24000)
+        self.assertTrue(self.product.has_promo)
+        self.assertEqual(self.product.discount_percent, 20)
+
+    def test_promo_is_optional_and_can_be_removed(self):
+        self._save("24000")
+        self._save("")
+        self.product.refresh_from_db()
+        self.assertIsNone(self.product.promo_price)
+        self.assertFalse(self.product.has_promo)
+
+    def test_catalog_shows_struck_price_and_promo(self):
+        self.product.promo_price = 24000
+        self.product.save()
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "<s>$30000</s>", html=False)
+        self.assertContains(response, "$24000")
+        self.assertContains(response, "promo-badge")
+
+    def test_catalog_without_promo_has_no_badge(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "$30000")
+        self.assertNotContains(response, "promo-badge")

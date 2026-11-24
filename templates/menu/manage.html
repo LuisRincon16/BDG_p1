@@ -37,7 +37,14 @@
                             </div>
                         </td>
                         <td class="panel-muted-cell">{{ product.category.name }}</td>
-                        <td>${{ product.price|floatformat:0 }}</td>
+                        <td>
+                            {% if product.has_promo %}
+                                <span class="panel-price-old"><span class="visually-hidden">Precio original: </span>${{ product.price|floatformat:0 }}</span>
+                                <strong class="panel-price-promo"><span class="visually-hidden">Precio con promoción: </span>${{ product.promo_price|floatformat:0 }}</strong>
+                            {% else %}
+                                ${{ product.price|floatformat:0 }}
+                            {% endif %}
+                        </td>
                         <td>
                             <form method="post" action="{% url 'menu:product_toggle' product.pk %}">
                                 {% csrf_token %}
@@ -111,6 +118,13 @@
                     {{ form.category }}
                     {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
                 </div>
+            </div>
+
+            <div class="panel-field">
+                <label for="{{ form.promo_price.id_for_label }}">Precio de promoción <span class="panel-optional">(opcional)</span></label>
+                {{ form.promo_price }}
+                {% if form.promo_price.help_text %}<p class="panel-help">{{ form.promo_price.help_text }}</p>{% endif %}
+                {% for error in form.promo_price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
             </div>
 
             <button class="panel-button panel-button-primary panel-button-block" type="submit">
