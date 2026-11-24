@@ -86,16 +86,21 @@ def _grouped_products(products):
     ]
 
 
-def _back_to_manage(request):
-    """Vuelve al panel conservando la vista actual, solo si la URL es del propio sitio."""
+def _safe_next(request, fallback):
+    """URL de regreso enviada en el formulario, solo si es del propio sitio."""
     next_url = request.POST.get("next", "")
     if next_url and url_has_allowed_host_and_scheme(
         next_url,
         allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
-        return redirect(next_url)
-    return redirect("menu:manage")
+        return next_url
+    return reverse(fallback)
+
+
+def _back_to_manage(request):
+    """Vuelve al panel conservando la vista actual."""
+    return redirect(_safe_next(request, "menu:manage"))
 
 
 def catalog(request):
@@ -131,9 +136,12 @@ def catalog(request):
 @login_required
 @require_POST
 def add_to_cart(request, product_id):
+    # Vuelve a la misma página del menú (con su búsqueda y categoría) y al producto.
+    back_url = f"{_safe_next(request, 'home').split('#')[0]}#producto-{product_id}"
+
     if not request.user.groups.filter(name=CLIENT_GROUP).exists():
         messages.error(request, "Solo las cuentas de cliente pueden agregar productos al pedido.")
-        return redirect("home")
+        return redirect(back_url)
 
     product = get_object_or_404(Product, pk=product_id, is_available=True)
     cart = request.session.get("cart", {})
@@ -153,7 +161,7 @@ def add_to_cart(request, product_id):
         request.session["cart"] = cart
         messages.success(request, f"Agregamos {product.name} a tu pedido.")
 
-    return redirect("home")
+    return redirect(back_url)
 
 
 @panel_required

@@ -57,7 +57,7 @@
                 </div>
                 <div class="product-grid">
                     {% for product in group.products %}
-                        <article class="product-card{% if not product.is_available %} is-sold-out{% endif %}">
+                        <article class="product-card{% if not product.is_available %} is-sold-out{% endif %}" id="producto-{{ product.pk }}">
                             <div class="product-media">
                                 {% if product.image %}
                                     <img class="product-image" src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy" decoding="async">
@@ -84,6 +84,7 @@
                                         {% if can_order %}
                                             <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">
                                                 {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                                 <button class="button button-primary button-small" type="submit">Agregar</button>
                                             </form>
                                         {% elif not user.is_authenticated %}

@@ -102,6 +102,10 @@ a:hover { color: #3a2203; }
 .message { margin: 0; padding: 12px 15px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 14px; }
 .message.success { border-color: #b9d8bd; color: #285a31; }
 .message.error { border-color: #ebc7c0; color: var(--danger); background: #fff5f2; }
+/* En el menú el aviso flota abajo para verse aunque la página no esté arriba. */
+.page-shell > .messages { position: fixed; right: 16px; bottom: 16px; left: 16px; z-index: 10; display: grid; justify-items: center; gap: 8px; pointer-events: none; animation: toast-out .4s ease 4s forwards; }
+.page-shell > .messages .message { max-width: 480px; border: 2px solid var(--ink); box-shadow: 0 8px 24px rgb(26 20 16 / 18%); font-weight: 600; }
+@keyframes toast-out { to { opacity: 0; visibility: hidden; } }
 
 /* Mi cuenta */
 .dashboard-card { max-width: 680px; margin: 24px auto; padding: 32px; border: 2px solid var(--ink); border-radius: 16px; background: var(--paper); }
@@ -144,7 +148,7 @@ a:hover { color: #3a2203; }
 .section-heading h2 { margin: 0; font-family: var(--display); font-size: 28px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; }
 .section-heading span { color: var(--muted); font-size: 13px; }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 20px; }
-.product-card { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.product-card { scroll-margin-top: 24px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
 .product-card.is-sold-out { border-color: #d8d3ca; background: #f1eee8; filter: grayscale(1); }
 .product-card.is-sold-out .product-media { opacity: .55; }
 .product-card.is-sold-out .product-price { color: #6f6a63; }

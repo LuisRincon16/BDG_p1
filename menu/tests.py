@@ -161,5 +161,14 @@ class MenuManagementTests(TestCase):
         self.assertEqual(self.client.session.get("cart", {}), {})
 
         self.client.force_login(self.client_user)
-        self.client.post(url)
+        response = self.client.post(url, {"next": "/?categoria=1&q=mixta"})
         self.assertEqual(self.client.session.get("cart"), {str(self.product.pk): 1})
+        # Regresa a la misma vista del menú, a la altura del producto.
+        self.assertRedirects(
+            response,
+            f"/?categoria=1&q=mixta#producto-{self.product.pk}",
+            fetch_redirect_response=False,
+        )
+
+        response = self.client.post(url, {"next": "https://otro-sitio.com/"})
+        self.assertEqual(response.headers["Location"], f"/#producto-{self.product.pk}")
