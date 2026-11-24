@@ -170,7 +170,7 @@ def orders(request):
     return render(request, "menu/orders.html", {"panel_section": "orders"})
 
 
-def _manage_context(request, form=None, product=None):
+def _manage_context(request, form=None, product=None, modal=None, deleting=None):
     return {
         "panel_section": "manage",
         "products": Product.objects.select_related("category").order_by(
@@ -179,17 +179,33 @@ def _manage_context(request, form=None, product=None):
         "categories": Category.objects.all(),
         "form": form if form is not None else ProductForm(instance=product),
         "editing_product": product,
+        "deleting_product": deleting,
+        "modal": modal,
     }
+
+
+def _product_from_query(request, param):
+    value = request.GET.get(param, "")
+    return get_object_or_404(Product, pk=int(value)) if value.isdigit() else None
 
 
 @menu_manager_required
 def manage_menu(request):
-    product = None
-    editing_id = request.GET.get("editar", "")
-    if editing_id.isdigit():
-        product = get_object_or_404(Product, pk=int(editing_id))
+    """La ventana emergente se elige con ?nuevo=1, ?editar=<id> o ?eliminar=<id>."""
+    product = _product_from_query(request, "editar")
+    deleting = _product_from_query(request, "eliminar")
+    if deleting:
+        modal = "delete"
+    elif product or "nuevo" in request.GET:
+        modal = "product"
+    else:
+        modal = None
 
-    return render(request, "menu/manage.html", _manage_context(request, product=product))
+    return render(
+        request,
+        "menu/manage.html",
+        _manage_context(request, product=product, modal=modal, deleting=deleting),
+    )
 
 
 @menu_manager_required
@@ -209,13 +225,12 @@ def product_save(request):
             if product
             else f"Agregamos {saved.name} al menú.",
         )
-        return redirect(f"{reverse('menu:manage')}?editar={saved.pk}")
+        return redirect("menu:manage")
 
-    messages.error(request, "Revisa los campos marcados para poder guardar.")
     return render(
         request,
         "menu/manage.html",
-        _manage_context(request, form=form, product=product),
+        _manage_context(request, form=form, product=product, modal="product"),
     )
 
 

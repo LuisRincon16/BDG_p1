@@ -25,9 +25,26 @@
         <p class="dashboard-copy">Tu cuenta administradora está lista. Desde el panel puedes crear las cuentas del personal y asignar sus roles.</p>
         <a class="button button-primary dashboard-action" href="{% url 'admin:index' %}">Abrir administración</a>
     {% endif %}
-    <div class="account-summary">
-        <span>Sesión iniciada como</span>
-        <strong>{{ user.email }}</strong>
-    </div>
+    {% if profile %}
+        <section class="account-data" aria-labelledby="data-title">
+            <h2 id="data-title">Mis datos</h2>
+            <dl>
+                <div><dt>Nombre</dt><dd>{{ user.get_full_name }}</dd></div>
+                <div><dt>Correo</dt><dd>{{ user.email }}</dd></div>
+                <div><dt>Celular</dt><dd>{{ profile.phone }}</dd></div>
+                <div><dt>Dirección de entrega</dt><dd>{{ profile.delivery_address }}</dd></div>
+            </dl>
+            <div class="account-data-actions">
+                <a class="button button-primary" href="{% url 'accounts:profile_edit' %}">Editar mis datos</a>
+                <a class="button button-outline" href="{% url 'accounts:password_change' %}">Cambiar contraseña</a>
+            </div>
+        </section>
+    {% else %}
+        <div class="account-summary">
+            <span>Sesión iniciada como</span>
+            <strong>{{ user.email }}</strong>
+            <a href="{% url 'accounts:password_change' %}">Cambiar contraseña</a>
+        </div>
+    {% endif %}
 </section>
 {% endblock %}

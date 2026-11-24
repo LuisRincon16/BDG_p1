@@ -1,0 +1,7 @@
+<div class="form-field{% if field.errors %} has-error{% endif %}{% if field.name == 'delivery_address' %} field-wide{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<p class="form-help">{{ field.help_text }}</p>{% endif %}
+    {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+</div>
+{% if field.name == "password2" or field.name == "new_password2" %}{% include "includes/password_rules.html" %}{% endif %}

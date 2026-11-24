@@ -9,10 +9,13 @@
         <span class="panel-eyebrow">Catálogo</span>
         <h1>Gestión del menú</h1>
     </div>
-    <a class="panel-button panel-button-primary" href="{% url 'menu:manage' %}">+ Nuevo producto</a>
+    <div class="panel-heading-actions">
+        <a class="panel-button panel-button-outline" href="{% url 'menu:categories' %}">Gestionar categorías</a>
+        <a class="panel-button panel-button-primary" href="{% url 'menu:manage' %}?nuevo=1">+ Nuevo producto</a>
+    </div>
 </div>
 
-<div class="panel-layout">
+<div class="panel-layout panel-layout-full">
     <section class="panel-table-card" aria-label="Productos del menú">
         <table class="panel-table">
             <thead>
@@ -59,88 +62,104 @@
                             </form>
                         </td>
                         <td class="panel-actions-cell">
-                            <a class="panel-button panel-button-outline" href="{% url 'menu:manage' %}?editar={{ product.pk }}">Editar</a>
+                            <a class="panel-button panel-button-outline" href="{% url 'menu:manage' %}?editar={{ product.pk }}">Editar<span class="visually-hidden"> {{ product.name }}</span></a>
+                            <a class="panel-button panel-button-danger" href="{% url 'menu:manage' %}?eliminar={{ product.pk }}">Eliminar<span class="visually-hidden"> {{ product.name }}</span></a>
                         </td>
                     </tr>
                 {% empty %}
                     <tr>
                         <td class="panel-empty-cell" colspan="5">
-                            Todavía no hay productos. Crea una categoría y agrega el primero con el formulario de la derecha.
+                            Todavía no hay productos. Crea una categoría y agrega el primero con «+ Nuevo producto».
                         </td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
     </section>
+</div>
 
-    <aside class="panel-editor" aria-labelledby="editor-title">
-        <h2 class="panel-editor-title" id="editor-title">{% if editing_product %}Editar producto{% else %}Nuevo producto{% endif %}</h2>
+{% if modal == "product" %}
+<dialog class="panel-modal" data-modal data-close-url="{% url 'menu:manage' %}" aria-labelledby="modal-title" open>
+    <div class="panel-modal-head">
+        <h2 class="panel-modal-title" id="modal-title">{% if editing_product %}Editar producto{% else %}Nuevo producto{% endif %}</h2>
+        <form method="dialog"><button class="panel-modal-close" type="submit" aria-label="Cerrar">×</button></form>
+    </div>
+    <form method="post" novalidate action="{% url 'menu:product_save' %}" enctype="multipart/form-data" class="panel-form">
+        {% csrf_token %}
+        {% if editing_product %}<input type="hidden" name="product_id" value="{{ editing_product.pk }}">{% endif %}
 
-        <form method="post" action="{% url 'menu:product_save' %}" enctype="multipart/form-data" class="panel-form">
-            {% csrf_token %}
-            {% if editing_product %}<input type="hidden" name="product_id" value="{{ editing_product.pk }}">{% endif %}
+        {% if form.errors %}
+            <div class="panel-alert" role="alert">{% if form.non_field_errors %}{{ form.non_field_errors }}{% else %}Revisa los campos marcados en rojo para poder guardar.{% endif %}</div>
+        {% endif %}
 
-            {% if form.non_field_errors %}
-                <div class="panel-alert" role="alert">{{ form.non_field_errors }}</div>
-            {% endif %}
+        <div class="panel-field">
+            <label class="photo-field" for="{{ form.image.id_for_label }}">
+                {% if editing_product and editing_product.image %}
+                    <img class="photo-preview" src="{{ editing_product.image.url }}" alt="Foto actual de {{ editing_product.name }}">
+                    <span class="photo-hint photo-hint-on-image">Cambiar foto</span>
+                {% else %}
+                    <span class="photo-hint">Subir foto</span>
+                {% endif %}
+                {{ form.image }}
+            </label>
+            {% for error in form.image.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+        </div>
 
-            <div class="panel-field">
-                <label class="photo-field" for="{{ form.image.id_for_label }}">
-                    {% if editing_product and editing_product.image %}
-                        <img class="photo-preview" src="{{ editing_product.image.url }}" alt="Foto actual de {{ editing_product.name }}">
-                        <span class="photo-hint photo-hint-on-image">Cambiar foto</span>
-                    {% else %}
-                        <span class="photo-hint">Subir foto</span>
-                    {% endif %}
-                    {{ form.image }}
-                </label>
-                {% for error in form.image.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+        <div class="panel-field{% if form.name.errors %} has-error{% endif %}">
+            <label for="{{ form.name.id_for_label }}">Nombre</label>
+            {{ form.name }}
+            {% for error in form.name.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div class="panel-field{% if form.description.errors %} has-error{% endif %}">
+            <label for="{{ form.description.id_for_label }}">Descripción</label>
+            {{ form.description }}
+            {% for error in form.description.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div class="panel-field-grid">
+            <div class="panel-field{% if form.price.errors %} has-error{% endif %}">
+                <label for="{{ form.price.id_for_label }}">Precio</label>
+                {{ form.price }}
+                {% for error in form.price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
             </div>
-
-            <div class="panel-field">
-                <label for="{{ form.name.id_for_label }}">Nombre</label>
-                {{ form.name }}
-                {% for error in form.name.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+            <div class="panel-field{% if form.promo_price.errors %} has-error{% endif %}">
+                <label for="{{ form.promo_price.id_for_label }}">Precio de promoción</label>
+                {{ form.promo_price }}
+                {% for error in form.promo_price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
             </div>
+        </div>
+        <p class="panel-field-help">{{ form.promo_price.help_text }}</p>
 
-            <div class="panel-field">
-                <label for="{{ form.description.id_for_label }}">Descripción</label>
-                {{ form.description }}
-                {% for error in form.description.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
-            </div>
+        <div class="panel-field{% if form.category.errors %} has-error{% endif %}">
+            <label for="{{ form.category.id_for_label }}">Categoría</label>
+            {{ form.category }}
+            {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
+        </div>
 
-            <div class="panel-field-grid">
-                <div class="panel-field">
-                    <label for="{{ form.price.id_for_label }}">Precio</label>
-                    {{ form.price }}
-                    {% for error in form.price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
-                </div>
-                <div class="panel-field">
-                    <label for="{{ form.promo_price.id_for_label }}">Precio de promoción</label>
-                    {{ form.promo_price }}
-                    {% for error in form.promo_price.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
-                </div>
-            </div>
-            <p class="panel-field-help">{{ form.promo_price.help_text }}</p>
-
-            <div class="panel-field">
-                <label for="{{ form.category.id_for_label }}">Categoría</label>
-                {{ form.category }}
-                {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
-            </div>
-
-            <button class="panel-button panel-button-primary panel-button-block" type="submit">
+        <div class="panel-modal-actions">
+            <a class="panel-button panel-button-outline" href="{% url 'menu:manage' %}">Cancelar</a>
+            <button class="panel-button panel-button-primary" type="submit">
                 {% if editing_product %}Guardar cambios{% else %}Guardar producto{% endif %}
             </button>
-
-            <div class="panel-editor-links">
-                <a href="{% url 'menu:categories' %}">Gestionar categorías</a>
-                {% if editing_product %}
-                    <a href="{% url 'menu:manage' %}">Cancelar edición</a>
-                    <a class="panel-danger-link" href="{% url 'menu:product_delete' editing_product.pk %}">Eliminar producto</a>
-                {% endif %}
-            </div>
+        </div>
+    </form>
+</dialog>
+{% elif modal == "delete" %}
+<dialog class="panel-modal panel-modal-small" data-modal data-close-url="{% url 'menu:manage' %}" aria-labelledby="modal-title" open>
+    <span class="panel-eyebrow">Confirmar</span>
+    <h2 class="panel-modal-title" id="modal-title">¿Eliminar este producto?</h2>
+    <p class="panel-confirm-copy">
+        Vas a eliminar <strong>{{ deleting_product.name }}</strong> ({{ deleting_product.category.name }}).
+        Esta acción no se puede deshacer.
+    </p>
+    <div class="panel-modal-actions">
+        <form method="dialog"><button class="panel-button panel-button-outline" type="submit" autofocus>Cancelar</button></form>
+        <form method="post" action="{% url 'menu:product_delete' deleting_product.pk %}">
+            {% csrf_token %}
+            <button class="panel-button panel-button-danger-solid" type="submit">Sí, eliminar</button>
         </form>
-    </aside>
-</div>
+    </div>
+</dialog>
+{% endif %}
 {% endblock %}

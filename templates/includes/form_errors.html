@@ -1,0 +1,5 @@
+{% if form.errors %}
+    <div class="form-alert" role="alert">
+        {% if form.non_field_errors %}{{ form.non_field_errors }}{% else %}<p>Revisa los campos marcados en rojo para continuar.</p>{% endif %}
+    </div>
+{% endif %}

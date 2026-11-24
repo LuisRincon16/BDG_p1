@@ -22,20 +22,11 @@
                 <p>Completa tus datos para continuar.</p>
             </div>
 
-            <form method="post" class="form-stack">
+            <form method="post" class="form-stack" novalidate>
                 {% csrf_token %}
-                {% if form.non_field_errors %}
-                    <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
-                {% endif %}
+                {% include "includes/form_errors.html" %}
                 <div class="form-grid">
-                    {% for field in form %}
-                        <div class="form-field{% if field.name == 'delivery_address' %} field-wide{% endif %}">
-                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                            {{ field }}
-                            {% if field.help_text %}<div class="form-help">{{ field.help_text }}</div>{% endif %}
-                            {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
-                        </div>
-                    {% endfor %}
+                    {% for field in form %}{% include "includes/form_field.html" %}{% endfor %}
                 </div>
                 <button class="button button-primary" type="submit">Crear mi cuenta</button>
             </form>

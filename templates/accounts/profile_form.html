@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Mis datos · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="dashboard-card" aria-labelledby="page-title">
+    <a class="back-menu-link" href="{% url 'accounts:dashboard' %}">← Volver a mi cuenta</a>
+    <p class="eyebrow">Mi cuenta</p>
+    <h1 id="page-title">Mis datos</h1>
+    <p class="dashboard-copy">Mantén tu celular y tu dirección al día para que tus pedidos lleguen sin problema.</p>
+
+    <form method="post" class="form-stack account-form" novalidate>
+        {% csrf_token %}
+        {% include "includes/form_errors.html" %}
+        <div class="form-grid">
+            {% for field in form %}{% include "includes/form_field.html" %}{% endfor %}
+        </div>
+        <button class="button button-primary" type="submit">Guardar mis datos</button>
+    </form>
+</section>
+{% endblock %}

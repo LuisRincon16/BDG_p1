@@ -36,6 +36,18 @@ class MenuManagementTests(TestCase):
         self.assertContains(response, "Gestión del menú")
         self.assertContains(response, f'href="{reverse("home")}">← Ver menú')
 
+    def test_manage_opens_modals(self):
+        self.client.force_login(self.cashier)
+        url = reverse("menu:manage")
+        self.assertNotContains(self.client.get(url), "<dialog")
+        self.assertContains(self.client.get(url + "?nuevo=1"), "Nuevo producto</h2>")
+        self.assertContains(self.client.get(url + f"?editar={self.product.pk}"), "Editar producto</h2>")
+        delete = self.client.get(url + f"?eliminar={self.product.pk}")
+        self.assertContains(delete, "¿Eliminar este producto?")
+        self.assertContains(delete, reverse("menu:product_delete", args=[self.product.pk]))
+        self.client.post(reverse("menu:product_delete", args=[self.product.pk]))
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+
     def test_customer_cannot_manage_menu(self):
         self.client.force_login(self.client_user)
         self.assertEqual(self.client.get(reverse("menu:manage")).status_code, 403)
@@ -115,6 +127,7 @@ class MenuManagementTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "panel-field-error")
+        self.assertContains(response, "<dialog")
         self.assertEqual(Product.objects.count(), 1)
 
     def test_edit_keeps_image_when_no_new_file(self):
