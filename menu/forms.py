@@ -1,6 +1,8 @@
 from django import forms
 
-from .models import Category, Product
+from accounts.forms import clean_address, clean_phone_number
+
+from .models import Category, Order, Product
 
 
 class CategoryForm(forms.ModelForm):
@@ -41,3 +43,36 @@ class ProductForm(forms.ModelForm):
         # La foto es opcional: al editar se conserva la actual si no se sube otra,
         # y el menú público muestra un espacio reservado cuando no hay imagen.
         self.fields["image"].required = False
+
+
+class CheckoutForm(forms.Form):
+    phone = forms.CharField(
+        label="Celular de contacto",
+        max_length=24,
+        error_messages={"required": "Escribe tu número de celular."},
+        widget=forms.TelInput(attrs={"autocomplete": "tel", "placeholder": "313 395 4463"}),
+    )
+    delivery_address = forms.CharField(
+        label="Dirección de entrega",
+        max_length=240,
+        error_messages={"required": "Escribe la dirección donde quieres recibir tu pedido."},
+        widget=forms.TextInput(
+            attrs={"autocomplete": "street-address", "placeholder": "Calle 5 # 10-20, barrio Centro"}
+        ),
+    )
+    payment_method = forms.ChoiceField(
+        label="Método de pago",
+        choices=Order.PaymentMethod.choices,
+        initial=Order.PaymentMethod.CASH,
+        widget=forms.RadioSelect,
+        error_messages={
+            "required": "Elige cómo vas a pagar.",
+            "invalid_choice": "Elige un método de pago de la lista.",
+        },
+    )
+
+    def clean_phone(self):
+        return clean_phone_number(self.cleaned_data["phone"])
+
+    def clean_delivery_address(self):
+        return clean_address(self.cleaned_data["delivery_address"])

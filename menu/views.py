@@ -4,8 +4,10 @@ from itertools import groupby
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -13,8 +15,15 @@ from django.views.decorators.http import require_POST
 
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
 
-from .forms import CategoryForm, ProductForm
-from .models import Category, Product
+from .forms import CategoryForm, CheckoutForm, ProductForm
+from .models import Category, Order, OrderItem, Product
+
+
+MAX_QUANTITY = 99
+EMPTY_CART_MESSAGE = "Debe añadir al menos un producto al pedido."
+INCOMPLETE_ORDER_MESSAGE = (
+    "Completa la cantidad y todos los datos obligatorios antes de enviar tu pedido."
+)
 
 
 def _can_manage_menu(user):
@@ -38,6 +47,17 @@ def menu_manager_required(view_func):
     def wrapped(request, *args, **kwargs):
         if not _can_manage_menu(request.user):
             raise PermissionDenied("Solo las cuentas de cajero pueden gestionar el menú.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def client_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.groups.filter(name=CLIENT_GROUP).exists():
+            raise PermissionDenied("Solo las cuentas de cliente pueden hacer pedidos.")
         return view_func(request, *args, **kwargs)
 
     return wrapped
@@ -162,6 +182,185 @@ def add_to_cart(request, product_id):
         messages.success(request, f"Agregamos {product.name} a tu pedido.")
 
     return redirect(back_url)
+
+
+def _session_cart(request):
+    cart = request.session.get("cart", {})
+    return cart if isinstance(cart, dict) else {}
+
+
+def _sync_cart(request):
+    """Quita del carrito lo que ya no se puede pedir y devuelve los nombres quitados."""
+    cart = _session_cart(request)
+    keys = [int(key) for key in cart if str(key).isdigit()]
+    products = Product.objects.in_bulk(keys)
+    clean, removed = {}, []
+    for key, quantity in cart.items():
+        product = products.get(int(key)) if str(key).isdigit() else None
+        if product is None:
+            continue
+        if not product.is_available:
+            removed.append(product.name)
+            continue
+        if isinstance(quantity, int) and 1 <= quantity <= MAX_QUANTITY:
+            clean[str(product.pk)] = quantity
+    if clean != cart:
+        request.session["cart"] = clean
+    return removed
+
+
+def _cart_lines(request, posted=None):
+    """Líneas del carrito; con `posted` toma las cantidades que escribió el cliente."""
+    cart = _session_cart(request)
+    products = Product.objects.in_bulk([int(key) for key in cart])
+    lines = []
+    for key, quantity in cart.items():
+        product = products.get(int(key))
+        if product is None:
+            continue
+        line = {
+            "product": product,
+            "unit_price": product.current_price,
+            "input": str(quantity),
+            "quantity": quantity,
+            "subtotal": product.current_price * quantity,
+            "error": "",
+        }
+        if posted is not None:
+            line["input"] = posted.get(f"qty-{key}", "").strip()
+            line["quantity"] = None
+            line["subtotal"] = None
+        lines.append(line)
+    return lines
+
+
+def _read_quantities(lines):
+    """Valida las cantidades escritas; marca el error de cada línea que falle."""
+    for line in lines:
+        raw = line["input"]
+        if not raw:
+            line["error"] = "Escribe la cantidad."
+        elif not (raw.isascii() and raw.isdecimal()) or not 1 <= int(raw) <= MAX_QUANTITY:
+            line["error"] = f"La cantidad debe ser un número entre 1 y {MAX_QUANTITY}."
+        else:
+            line["quantity"] = int(raw)
+            line["subtotal"] = line["unit_price"] * line["quantity"]
+    return not any(line["error"] for line in lines)
+
+
+def _checkout_initial(request, posted=None):
+    profile = getattr(request.user, "customer_profile", None)
+    initial = {
+        "phone": profile.phone if profile else "",
+        "delivery_address": profile.delivery_address if profile else "",
+        "payment_method": Order.PaymentMethod.CASH,
+    }
+    if posted is not None:
+        for field in initial:
+            initial[field] = posted.get(field, initial[field])
+    return initial
+
+
+def _render_cart(request, lines, form, alert=""):
+    total = sum(
+        (line["subtotal"] for line in lines if line["subtotal"] is not None), start=0
+    )
+    return render(
+        request,
+        "menu/cart.html",
+        {"lines": lines, "form": form, "total": total, "alert": alert},
+    )
+
+
+@client_required
+def cart(request):
+    removed = _sync_cart(request)
+    for name in removed:
+        messages.info(request, f"{name} ya no está disponible y lo quitamos de tu pedido.")
+
+    if request.method != "POST":
+        return _render_cart(
+            request,
+            _cart_lines(request),
+            CheckoutForm(initial=_checkout_initial(request)),
+        )
+
+    action = request.POST.get("action", "")
+
+    if action.startswith("remove:"):
+        current = _session_cart(request)
+        if current.pop(action.split(":", 1)[1], None) is not None:
+            request.session["cart"] = current
+            messages.success(request, "Quitamos el producto de tu pedido.")
+        return redirect("menu:cart")
+
+    lines = _cart_lines(request, posted=request.POST)
+    quantities_ok = _read_quantities(lines)
+    initial = _checkout_initial(request, posted=request.POST)
+
+    if action == "update":
+        if quantities_ok:
+            request.session["cart"] = {
+                str(line["product"].pk): line["quantity"] for line in lines
+            }
+            messages.success(request, "Actualizamos las cantidades de tu pedido.")
+            return redirect("menu:cart")
+        return _render_cart(
+            request,
+            lines,
+            CheckoutForm(initial=initial),
+            alert="Revisa las cantidades marcadas en rojo.",
+        )
+
+    if action != "confirm":
+        return redirect("menu:cart")
+
+    if not lines:
+        return _render_cart(
+            request, lines, CheckoutForm(initial=initial), alert=EMPTY_CART_MESSAGE
+        )
+
+    if removed:
+        return _render_cart(
+            request,
+            lines,
+            CheckoutForm(initial=initial),
+            alert="Revisa tu pedido: cambió el menú. Confirma de nuevo cuando estés listo.",
+        )
+
+    form = CheckoutForm(request.POST)
+    if not (form.is_valid() and quantities_ok):
+        return _render_cart(request, lines, form, alert=INCOMPLETE_ORDER_MESSAGE)
+
+    with transaction.atomic():
+        order = Order.objects.create(
+            customer=request.user,
+            payment_method=form.cleaned_data["payment_method"],
+            contact_phone=form.cleaned_data["phone"],
+            delivery_address=form.cleaned_data["delivery_address"],
+            total=sum(line["subtotal"] for line in lines),
+        )
+        OrderItem.objects.bulk_create(
+            OrderItem(
+                order=order,
+                product=line["product"],
+                product_name=line["product"].name,
+                unit_price=line["unit_price"],
+                quantity=line["quantity"],
+            )
+            for line in lines
+        )
+    request.session["cart"] = {}
+    messages.success(request, "¡Recibimos tu pedido! Te avisaremos cuando esté en preparación.")
+    return redirect("menu:order_detail", order_id=order.pk)
+
+
+@login_required
+def order_detail(request, order_id):
+    order = get_object_or_404(Order.objects.prefetch_related("items"), pk=order_id)
+    if order.customer_id != request.user.pk and not _can_see_panel(request.user):
+        raise Http404
+    return render(request, "menu/order_detail.html", {"order": order})
 
 
 @panel_required

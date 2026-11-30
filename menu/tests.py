@@ -4,8 +4,9 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
+from accounts.models import CustomerProfile
 
-from .models import Category, Product
+from .models import Category, Order, Product
 
 
 User = get_user_model()
@@ -185,3 +186,175 @@ class MenuManagementTests(TestCase):
 
         response = self.client.post(url, {"next": "https://otro-sitio.com/"})
         self.assertEqual(response.headers["Location"], f"/#producto-{self.product.pk}")
+
+
+class OrderRequestTests(TestCase):
+    EMPTY = "Debe añadir al menos un producto al pedido."
+    INCOMPLETE = "Completa la cantidad y todos los datos obligatorios antes de enviar tu pedido."
+
+    @classmethod
+    def setUpTestData(cls):
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(
+            category=category, name="Hamburguesa mixta", price=30000, promo_price=15000
+        )
+        cls.dog = Product.objects.create(category=category, name="Perro especial", price=25000)
+        cls.sold_out = Product.objects.create(
+            category=category, name="Hamburguesa triple", price=60000, is_available=False
+        )
+        cls.customer = cls._make_customer("cliente@test.local")
+        cls.other_customer = cls._make_customer("otro@test.local")
+        cls.cashier = User.objects.create_user(email="cajero@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    @staticmethod
+    def _make_customer(email):
+        user = User.objects.create_user(email=email, password="Clave12345!", first_name="Ana")
+        user.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        CustomerProfile.objects.create(
+            user=user, phone="3133954463", delivery_address="Calle 5 # 10-20, barrio Centro"
+        )
+        return user
+
+    def setUp(self):
+        self.url = reverse("menu:cart")
+        self.client.force_login(self.customer)
+
+    def _fill_cart(self, cart=None):
+        session = self.client.session
+        session["cart"] = cart if cart is not None else {str(self.burger.pk): 1, str(self.dog.pk): 1}
+        session.save()
+
+    def _confirm(self, **overrides):
+        data = {
+            "action": "confirm",
+            f"qty-{self.burger.pk}": "2",
+            f"qty-{self.dog.pk}": "1",
+            "phone": "313 395 4463",
+            "delivery_address": "Calle 5 # 10-20, barrio Centro",
+            "payment_method": "efectivo",
+        }
+        data.update(overrides)
+        return self.client.post(self.url, data)
+
+    def test_only_customers_can_open_the_cart(self):
+        self.client.logout()
+        self.assertIn(reverse("accounts:login"), self.client.get(self.url).headers["Location"])
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_cart_shows_products_with_promo_price_and_profile_data(self):
+        self._fill_cart()
+        response = self.client.get(self.url)
+        self.assertContains(response, "Hamburguesa mixta")
+        self.assertContains(response, "$15.000 c/u")
+        self.assertContains(response, "$40.000")
+        self.assertContains(response, "Calle 5 # 10-20, barrio Centro")
+
+    def test_empty_cart_cannot_be_confirmed(self):
+        response = self._confirm()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.EMPTY)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_successful_order_is_registered_and_summarized(self):
+        self._fill_cart()
+        response = self._confirm()
+        order = Order.objects.get()
+        self.assertRedirects(response, reverse("menu:order_detail", args=[order.pk]))
+        self.assertEqual(order.customer, self.customer)
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+        self.assertEqual(order.payment_method, Order.PaymentMethod.CASH)
+        self.assertEqual(order.contact_phone, "3133954463")
+        self.assertEqual(order.total, 55000)
+        self.assertEqual(
+            sorted((i.product_name, i.quantity, int(i.unit_price)) for i in order.items.all()),
+            [("Hamburguesa mixta", 2, 15000), ("Perro especial", 1, 25000)],
+        )
+        self.assertEqual(self.client.session.get("cart"), {})
+
+        summary = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(summary, "2 × Hamburguesa mixta")
+        self.assertContains(summary, "$55.000")
+        self.assertContains(summary, "Recibido")
+        self.assertContains(summary, "Efectivo contra entrega")
+
+    def test_missing_quantity_blocks_the_order(self):
+        self._fill_cart()
+        response = self._confirm(**{f"qty-{self.burger.pk}": ""})
+        self.assertContains(response, self.INCOMPLETE)
+        self.assertContains(response, "Escribe la cantidad.")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_invalid_quantities_block_the_order(self):
+        self._fill_cart()
+        for bad in ("0", "100", "-1", "abc", "1.5", "²"):
+            response = self._confirm(**{f"qty-{self.burger.pk}": bad})
+            self.assertContains(response, "La cantidad debe ser un número entre 1 y 99.")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_missing_contact_data_blocks_the_order(self):
+        self._fill_cart()
+        response = self._confirm(phone="", delivery_address="")
+        self.assertContains(response, self.INCOMPLETE)
+        self.assertContains(response, "Escribe tu número de celular.")
+        self.assertContains(response, "Escribe la dirección donde quieres recibir tu pedido.")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_invalid_phone_and_payment_method_block_the_order(self):
+        self._fill_cart()
+        self.assertContains(self._confirm(phone="123"), "celular colombiano")
+        self.assertContains(self._confirm(payment_method="bitcoin"), "método de pago de la lista")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_update_changes_quantities_and_remove_deletes_a_line(self):
+        self._fill_cart()
+        self.client.post(
+            self.url,
+            {"action": "update", f"qty-{self.burger.pk}": "5", f"qty-{self.dog.pk}": "2"},
+        )
+        self.assertEqual(
+            self.client.session["cart"], {str(self.burger.pk): 5, str(self.dog.pk): 2}
+        )
+        self.client.post(self.url, {"action": f"remove:{self.dog.pk}"})
+        self.assertEqual(self.client.session["cart"], {str(self.burger.pk): 5})
+
+    def test_update_with_invalid_quantity_keeps_the_cart(self):
+        self._fill_cart()
+        response = self.client.post(
+            self.url, {"action": "update", f"qty-{self.burger.pk}": "", f"qty-{self.dog.pk}": "2"}
+        )
+        self.assertContains(response, "Escribe la cantidad.")
+        self.assertEqual(
+            self.client.session["cart"], {str(self.burger.pk): 1, str(self.dog.pk): 1}
+        )
+
+    def test_product_sold_out_after_adding_is_removed_and_blocks_the_order(self):
+        self._fill_cart({str(self.burger.pk): 1, str(self.sold_out.pk): 1})
+        response = self._confirm(**{f"qty-{self.burger.pk}": "1"})
+        self.assertContains(response, "Hamburguesa triple ya no está disponible")
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(self.client.session["cart"], {str(self.burger.pk): 1})
+
+    def test_order_total_ignores_prices_sent_by_the_client(self):
+        self._fill_cart()
+        self._confirm(**{"unit_price": "1", "total": "1"})
+        self.assertEqual(Order.objects.get().total, 55000)
+
+    def test_order_detail_is_private_to_owner_and_staff(self):
+        self._fill_cart()
+        self._confirm()
+        url = reverse("menu:order_detail", args=[Order.objects.get().pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.other_customer)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_deleting_a_product_keeps_the_order_history(self):
+        self._fill_cart()
+        self._confirm()
+        self.burger.delete()
+        item = Order.objects.get().items.get(product_name="Hamburguesa mixta")
+        self.assertIsNone(item.product)
+        self.assertEqual(item.quantity, 2)

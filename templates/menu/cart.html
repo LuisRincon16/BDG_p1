@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load pesos %}
+
+{% block title %}Mi pedido · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="cart" aria-labelledby="page-title">
+    <div class="cart-heading">
+        <div>
+            <p class="eyebrow">Burger Dog Grill</p>
+            <h1 id="page-title">Mi pedido</h1>
+        </div>
+        <a class="back-menu-link" href="{% url 'home' %}">← Seguir pidiendo</a>
+    </div>
+
+    {% if alert %}<div class="form-alert" role="alert"><p>{{ alert }}</p></div>{% endif %}
+
+    <form method="post" class="cart-form" novalidate>
+        {% csrf_token %}
+        <button class="visually-hidden" type="submit" name="action" value="update" tabindex="-1" aria-hidden="true">Actualizar</button>
+
+        {% if lines %}
+            <ul class="cart-list">
+                {% for line in lines %}
+                    <li class="cart-line{% if line.error %} has-error{% endif %}">
+                        <div class="cart-line-info">
+                            <h2>{{ line.product.name }}</h2>
+                            <p>{{ line.unit_price|pesos }} c/u</p>
+                        </div>
+                        <div class="cart-line-qty">
+                            <label for="qty-{{ line.product.pk }}">Cantidad</label>
+                            <input id="qty-{{ line.product.pk }}" type="number" name="qty-{{ line.product.pk }}" value="{{ line.input }}" min="1" max="99" inputmode="numeric">
+                        </div>
+                        <strong class="cart-line-subtotal">{% if line.subtotal is not None %}{{ line.subtotal|pesos }}{% endif %}</strong>
+                        <button class="button button-quiet" type="submit" name="action" value="remove:{{ line.product.pk }}">Quitar</button>
+                        {% if line.error %}<p class="field-error">{{ line.error }}</p>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+            <div class="cart-total">
+                <button class="button button-outline button-small" type="submit" name="action" value="update">Actualizar cantidades</button>
+                <p><span>Total</span> <strong>{{ total|pesos }}</strong></p>
+            </div>
+        {% else %}
+            <div class="cart-empty">
+                <h2>Tu pedido está vacío</h2>
+                <p>Agrega productos desde el menú para poder pedir.</p>
+                <a class="button button-primary" href="{% url 'home' %}">Ver el menú</a>
+            </div>
+        {% endif %}
+
+        <section class="cart-section" aria-labelledby="delivery-title">
+            <h2 id="delivery-title">Entrega</h2>
+            <div class="form-grid">
+                {% include "includes/form_field.html" with field=form.phone %}
+                {% include "includes/form_field.html" with field=form.delivery_address %}
+            </div>
+        </section>
+
+        <section class="cart-section" aria-labelledby="payment-title">
+            <h2 id="payment-title">Método de pago</h2>
+            {% for radio in form.payment_method %}
+                <label class="cart-payment-option" for="{{ radio.id_for_label }}">
+                    {{ radio.tag }}
+                    <span>{{ radio.choice_label }}</span>
+                </label>
+            {% endfor %}
+            {% for error in form.payment_method.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            <p class="form-help">Pagas cuando recibas tu pedido.</p>
+        </section>
+
+        <button class="button button-primary cart-submit" type="submit" name="action" value="confirm">Solicitar pedido</button>
+    </form>
+</section>
+{% endblock %}

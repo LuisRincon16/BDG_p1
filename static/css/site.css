@@ -426,3 +426,46 @@ a:hover { color: #3a2203; }
     .panel-field-grid { grid-template-columns: 1fr; }
     .panel-confirm { margin: 8px auto; padding: 22px; }
 }
+
+/* Pedido: carrito y resumen */
+.cart { max-width: 760px; margin: 0 auto; padding: 28px; border: 2px solid var(--ink); border-radius: 16px; background: var(--paper); }
+.cart-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.cart-heading h1 { margin: 4px 0 0; font-family: var(--display); font-size: clamp(34px, 5vw, 46px); font-weight: 400; line-height: 1.05; text-transform: uppercase; }
+.cart .form-alert { margin-bottom: 16px; }
+.cart-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cart-line { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.cart-line.has-error { border: 2px solid var(--red); background: #fff8f5; }
+.cart-line .field-error { grid-column: 1 / -1; margin: 0; }
+.cart-line-info h2 { margin: 0; font-size: 17px; }
+.cart-line-info p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.cart-line-qty label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.cart-line-qty input { width: 84px; min-height: 44px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; color: var(--ink); background: var(--paper); font: inherit; font-size: 16px; }
+.cart-line-qty input:focus { border-color: var(--amber); outline: none; box-shadow: 0 0 0 3px rgb(241 166 9 / 25%); }
+.cart-line.has-error .cart-line-qty input { border: 2px solid var(--red); }
+.cart-line-subtotal { min-width: 84px; text-align: right; font-size: 17px; }
+.cart-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cart-total p { margin: 0; margin-left: auto; font-size: 18px; }
+.cart-total strong { font-family: var(--display); font-size: 30px; font-weight: 400; }
+.cart-empty { padding: 24px; border: 1px dashed var(--field-line); border-radius: 12px; text-align: center; }
+.cart-empty h2 { margin: 0 0 6px; font-family: var(--display); font-size: 24px; font-weight: 400; text-transform: uppercase; }
+.cart-empty p { margin: 0 0 14px; color: var(--muted); }
+.cart-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.cart-section h2 { margin: 0 0 14px; font-family: var(--display); font-size: 22px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; }
+.cart-payment-option { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 10px; background: var(--soft); font-weight: 700; cursor: pointer; }
+.cart-payment-option input { width: 20px; height: 20px; accent-color: var(--ink); }
+.cart-submit { width: 100%; margin-top: 24px; min-height: 52px; font-size: 16px; }
+.order-line { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-weight: 600; }
+.order-data { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; margin: 24px 0 0; padding-top: 20px; border-top: 1px solid var(--line); }
+.order-data dt { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.order-data dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+    .cart { padding: 20px 16px; border-radius: 12px; }
+    .cart-line { grid-template-columns: 1fr auto; }
+    .cart-line-info { grid-column: 1 / -1; }
+    .cart-line-subtotal { text-align: left; }
+    .cart-total { flex-direction: column; align-items: stretch; }
+    .cart-total p { margin-left: 0; display: flex; justify-content: space-between; align-items: baseline; }
+    .cart-total .button { width: 100%; }
+    .order-data { grid-template-columns: 1fr; }
+}

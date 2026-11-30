@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -51,6 +52,10 @@ class Product(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def current_price(self):
+        return self.promo_price if self.promo_price is not None else self.price
+
     def clean(self):
         super().clean()
         if (
@@ -61,3 +66,74 @@ class Product(models.Model):
             raise ValidationError(
                 {"promo_price": "La promoción debe ser menor que el precio normal."}
             )
+
+
+class Order(models.Model):
+    class Status(models.TextChoices):
+        RECEIVED = "recibido", "Recibido"
+        PREPARING = "en_preparacion", "En preparación"
+        ON_THE_WAY = "en_camino", "En camino"
+        DELIVERED = "entregado", "Entregado"
+
+    class PaymentMethod(models.TextChoices):
+        CASH = "efectivo", "Efectivo contra entrega"
+
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="orders",
+        verbose_name="cliente",
+    )
+    status = models.CharField(
+        "estado", max_length=20, choices=Status.choices, default=Status.RECEIVED
+    )
+    payment_method = models.CharField(
+        "método de pago",
+        max_length=20,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.CASH,
+    )
+    contact_phone = models.CharField("celular de contacto", max_length=24)
+    delivery_address = models.CharField("dirección de entrega", max_length=240)
+    total = models.DecimalField("total", max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField("creado", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "pedido"
+        verbose_name_plural = "pedidos"
+
+    def __str__(self):
+        return f"Pedido #{self.pk}"
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="items",
+        verbose_name="pedido",
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_items",
+        verbose_name="producto",
+    )
+    product_name = models.CharField("nombre del producto", max_length=120)
+    unit_price = models.DecimalField("precio unitario", max_digits=10, decimal_places=2)
+    quantity = models.PositiveSmallIntegerField("cantidad")
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "producto del pedido"
+        verbose_name_plural = "productos del pedido"
+
+    def __str__(self):
+        return f"{self.quantity} × {self.product_name}"
+
+    @property
+    def subtotal(self):
+        return self.unit_price * self.quantity
