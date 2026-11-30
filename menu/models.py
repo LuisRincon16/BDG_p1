@@ -41,6 +41,7 @@ class Product(models.Model):
     )
     image = models.ImageField("imagen", upload_to="products/")
     is_available = models.BooleanField("disponible", default=True)
+    delivery_available = models.BooleanField("disponible para domicilio", default=True)
     created_at = models.DateTimeField("creado", auto_now_add=True)
     updated_at = models.DateTimeField("actualizado", auto_now=True)
 

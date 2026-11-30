@@ -137,6 +137,13 @@
             {% for error in form.category.errors %}<p class="panel-field-error">{{ error }}</p>{% endfor %}
         </div>
 
+        <div class="panel-field">
+            <label class="panel-check" for="{{ form.delivery_available.id_for_label }}">
+                {{ form.delivery_available }} Disponible para domicilio
+            </label>
+            <p class="panel-field-help">{{ form.delivery_available.help_text }}</p>
+        </div>
+
         <div class="panel-modal-actions">
             <a class="panel-button panel-button-outline" href="{% url 'menu:manage' %}">Cancelar</a>
             <button class="panel-button panel-button-primary" type="submit">

@@ -11,10 +11,10 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ("name", "category", "price", "promo_price", "is_available", "updated_at")
-    list_filter = ("category", "is_available")
+    list_display = ("name", "category", "price", "promo_price", "is_available", "delivery_available", "updated_at")
+    list_filter = ("category", "is_available", "delivery_available")
     search_fields = ("name", "description")
-    list_editable = ("is_available",)
+    list_editable = ("is_available", "delivery_available")
     readonly_fields = ("created_at", "updated_at")
 
 

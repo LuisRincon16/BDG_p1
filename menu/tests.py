@@ -15,6 +15,7 @@ User = get_user_model()
 class MenuManagementTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        Product.objects.all().delete()
         cls.category = Category.objects.get(name="Hamburguesas")
         cls.empty_category = Category.objects.get(name="Bebidas")
         cls.product = Product.objects.create(
@@ -88,6 +89,7 @@ class MenuManagementTests(TestCase):
                 "price": "30000",
                 "promo_price": promo_price,
                 "category": str(self.category.pk),
+                "delivery_available": "on",
             },
         )
 
@@ -194,6 +196,7 @@ class OrderRequestTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        Product.objects.all().delete()
         category = Category.objects.get(name="Hamburguesas")
         cls.burger = Product.objects.create(
             category=category, name="Hamburguesa mixta", price=30000, promo_price=15000
@@ -363,6 +366,7 @@ class OrderRequestTests(TestCase):
 class OrderAuthorizationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        Product.objects.all().delete()
         cls.customer = User.objects.create_user(
             email="cliente@test.local", password="Clave12345!", first_name="Ana", last_name="Pérez"
         )
@@ -484,3 +488,64 @@ class OrderAuthorizationTests(TestCase):
         self.client.force_login(self.customer)
         self.assertEqual(self.client.get(reverse("menu:orders")).status_code, 403)
         self.assertEqual(self.client.get(reverse("menu:panel_order", args=[order.pk])).status_code, 403)
+
+
+class MenuLoadAndDeliveryTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.customer = User.objects.create_user(email="cliente@test.local", password="Clave12345!")
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(email="cajero@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    def test_burger_dog_menu_is_loaded_without_photos(self):
+        self.assertEqual(Product.objects.count(), 50)
+        pork = Product.objects.get(name="Tropical Pork")
+        self.assertEqual(pork.price, 27500)
+        self.assertEqual(pork.category.name, "Hamburguesas")
+        self.assertFalse(pork.image)
+        self.assertEqual(Product.objects.get(name="Churrasco Madurado").price, 55000)
+        for category in ("Perros calientes", "Amantes del picante", "Papas premium",
+                         "Otras especialidades", "Menú infantil", "Bebidas"):
+            self.assertTrue(Product.objects.filter(category__name=category).exists(), category)
+
+    def test_catalog_shows_the_menu_with_placeholder_for_missing_photos(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Tropical Pork")
+        self.assertContains(response, "Imagen próximamente")
+
+    def test_products_without_delivery_are_flagged_and_cannot_be_added(self):
+        for name in ("Big Cheddar", "Champibacon Cheddar", "Sweet Cheddar", "Blue Cheddar",
+                     "Suprema", "Chicken Ranch", "Papas Bacon & Cheddar"):
+            self.assertFalse(Product.objects.get(name=name).delivery_available, name)
+        self.assertTrue(Product.objects.get(name="Tropical Pork").delivery_available)
+
+        local_only = Product.objects.get(name="Big Cheddar")
+        self.assertContains(self.client.get(reverse("home")), "Solo en el local")
+        self.client.force_login(self.customer)
+        response = self.client.post(reverse("menu:add_to_cart", args=[local_only.pk]), follow=True)
+        self.assertContains(response, "solo se vende en el restaurante")
+        self.assertEqual(self.client.session.get("cart", {}), {})
+
+    def test_product_that_stops_delivery_is_removed_from_the_cart(self):
+        product = Product.objects.get(name="Burger")
+        self.client.force_login(self.customer)
+        self.client.post(reverse("menu:add_to_cart", args=[product.pk]))
+        Product.objects.filter(pk=product.pk).update(delivery_available=False)
+        response = self.client.get(reverse("menu:cart"))
+        self.assertContains(response, "ya no está disponible")
+        self.assertEqual(self.client.session["cart"], {})
+
+    def test_cashier_can_switch_delivery_off_and_on(self):
+        product = Product.objects.get(name="Burger")
+        self.client.force_login(self.cashier)
+        data = {
+            "product_id": str(product.pk), "name": product.name, "description": product.description,
+            "price": "15800", "promo_price": "", "category": str(product.category.pk),
+        }
+        self.client.post(reverse("menu:product_save"), data)
+        product.refresh_from_db()
+        self.assertFalse(product.delivery_available)
+        self.client.post(reverse("menu:product_save"), {**data, "delivery_available": "on"})
+        product.refresh_from_db()
+        self.assertTrue(product.delivery_available)
