@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load pesos %}
+
+{% block title %}Pedido #{{ order.pk }} · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="cart order-card" aria-labelledby="page-title">
+    <div class="cart-heading">
+        <div>
+            <p class="eyebrow">Resumen de tu pedido</p>
+            <h1 id="page-title">Pedido #{{ order.pk }}</h1>
+        </div>
+        <span class="role-tag">{{ order.get_status_display }}</span>
+    </div>
+
+    <ul class="cart-list">
+        {% for item in order.items.all %}
+            <li class="order-line">
+                <span class="order-line-name">{{ item.quantity }} × {{ item.product_name }}</span>
+                <span class="order-line-price">{{ item.subtotal|pesos }}</span>
+            </li>
+        {% endfor %}
+    </ul>
+    <div class="cart-total"><p><span>Total</span> <strong>{{ order.total|pesos }}</strong></p></div>
+
+    <dl class="order-data">
+        <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+        <div><dt>Celular de contacto</dt><dd>{{ order.contact_phone }}</dd></div>
+        <div class="field-wide"><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
+        <div><dt>Hecho el</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
+    </dl>
+
+    <a class="button button-primary cart-submit" href="{% url 'home' %}">Volver al menú</a>
+</section>
+{% endblock %}

@@ -13,7 +13,7 @@
         <div class="menu-hero-side">
             <span class="badge">Ganadores Burger Master 2026</span>
             {% if can_order %}
-                <span class="cart-count" aria-live="polite">Mi pedido ({{ cart_item_count }})</span>
+                <a class="cart-count" href="{% url 'menu:cart' %}">Mi pedido ({{ cart_item_count }})</a>
             {% elif can_manage %}
                 <a class="button button-primary button-small" href="{% url 'menu:manage' %}">Gestión del menú</a>
             {% endif %}
