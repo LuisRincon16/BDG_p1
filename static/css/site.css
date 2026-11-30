@@ -469,3 +469,24 @@ a:hover { color: #3a2203; }
     .cart-total .button { width: 100%; }
     .order-data { grid-template-columns: 1fr; }
 }
+
+/* Panel: pedidos */
+.panel-orders-section { margin-top: 28px; }
+.panel-orders-section h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-family: "Anton", Impact, sans-serif; font-size: 26px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; }
+.panel-count { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 999px; color: var(--panel-ink); background: var(--panel-amber); font-family: "Barlow", "Segoe UI", Arial, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.panel-body .panel-button-small { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.panel-status { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; color: var(--panel-ink); background: var(--panel-soft); font-size: 15px; font-weight: 700; text-transform: uppercase; }
+.panel-status-recibido { background: var(--panel-amber); }
+.panel-order-card { max-width: 860px; margin-top: 24px; padding: 24px; border: 1px solid var(--panel-line); border-radius: 14px; background: var(--panel-paper); }
+.panel-order-card .panel-table { min-width: 0; font-size: 16px; }
+.panel-order-card .panel-table th, .panel-order-card .panel-table td { padding: 12px 14px; }
+.panel-order-total { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; margin: 14px 0 0; font-size: 18px; }
+.panel-order-total strong { font-family: "Anton", Impact, sans-serif; font-size: 32px; font-weight: 400; }
+.panel-order-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 24px; margin: 22px 0; padding-top: 20px; border-top: 1px solid var(--panel-line); }
+.panel-order-data dt { color: var(--panel-muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.panel-order-data dd { margin: 4px 0 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.panel-order-hint { margin: 0; padding: 14px 16px; border-radius: 10px; color: var(--panel-muted); background: var(--panel-soft); font-weight: 600; }
+@media (max-width: 560px) {
+    .panel-order-card { padding: 16px; }
+    .panel-order-card .panel-table { font-size: 15px; }
+}

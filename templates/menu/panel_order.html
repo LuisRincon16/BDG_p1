@@ -1,0 +1,60 @@
+{% extends "panel_base.html" %}
+{% load pesos %}
+
+{% block title %}Pedido #{{ order.pk }} · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Pedido</span>
+        <h1>#{{ order.pk }}</h1>
+    </div>
+    <div class="panel-heading-actions">
+        <span class="panel-status panel-status-{{ order.status }}">{{ order.get_status_display }}</span>
+        <a class="panel-button panel-button-outline" href="{% url 'menu:orders' %}">← Volver a pedidos</a>
+    </div>
+</div>
+
+<section class="panel-order-card" aria-label="Detalle del pedido">
+    <table class="panel-table panel-order-items">
+        <thead>
+            <tr>
+                <th scope="col">Producto</th>
+                <th scope="col">Cantidad</th>
+                <th scope="col">Precio</th>
+                <th scope="col">Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in order.items.all %}
+                <tr>
+                    <td><strong>{{ item.product_name }}</strong></td>
+                    <td>{{ item.quantity }}</td>
+                    <td class="panel-muted-cell">{{ item.unit_price|pesos }}</td>
+                    <td>{{ item.subtotal|pesos }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p class="panel-order-total"><span>Total</span> <strong>{{ order.total|pesos }}</strong></p>
+
+    <dl class="panel-order-data">
+        <div><dt>Cliente</dt><dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd></div>
+        <div><dt>Celular</dt><dd>{{ order.contact_phone }}</dd></div>
+        <div><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
+        <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+        <div><dt>Recibido</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
+    </dl>
+
+    {% if order.status == "recibido" %}
+        {% if can_authorize %}
+            <form method="post" action="{% url 'menu:order_approve' order.pk %}">
+                {% csrf_token %}
+                <button class="panel-button panel-button-primary panel-button-block" type="submit">Aprobar pedido</button>
+            </form>
+        {% else %}
+            <p class="panel-order-hint">El cajero debe aprobar este pedido antes de prepararlo.</p>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}
