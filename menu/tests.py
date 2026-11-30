@@ -509,10 +509,11 @@ class MenuLoadAndDeliveryTests(TestCase):
                          "Otras especialidades", "Menú infantil", "Bebidas"):
             self.assertTrue(Product.objects.filter(category__name=category).exists(), category)
 
-    def test_catalog_shows_the_menu_with_placeholder_for_missing_photos(self):
+    def test_catalog_shows_the_menu_without_a_box_for_missing_photos(self):
         response = self.client.get(reverse("home"))
         self.assertContains(response, "Tropical Pork")
-        self.assertContains(response, "Imagen próximamente")
+        self.assertNotContains(response, "Imagen próximamente")
+        self.assertNotContains(response, "product-media")
 
     def test_products_without_delivery_are_flagged_and_cannot_be_added(self):
         for name in ("Big Cheddar", "Champibacon Cheddar", "Sweet Cheddar", "Blue Cheddar",

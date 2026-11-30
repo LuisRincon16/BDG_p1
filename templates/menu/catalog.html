@@ -58,13 +58,11 @@
                 <div class="product-grid">
                     {% for product in group.products %}
                         <article class="product-card{% if not product.is_available %} is-sold-out{% endif %}" id="producto-{{ product.pk }}">
-                            <div class="product-media">
-                                {% if product.image %}
+                            {% if product.image %}
+                                <div class="product-media">
                                     <img class="product-image" src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy" decoding="async">
-                                {% else %}
-                                    <div class="product-image-empty">Imagen próximamente</div>
-                                {% endif %}
-                            </div>
+                                </div>
+                            {% endif %}
                             <div class="product-body">
                                 <div class="product-title-row">
                                     <h3>{{ product.name }}</h3>
