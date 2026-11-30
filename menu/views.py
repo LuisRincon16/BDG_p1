@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -47,6 +47,24 @@ def menu_manager_required(view_func):
     def wrapped(request, *args, **kwargs):
         if not _can_manage_menu(request.user):
             raise PermissionDenied("Solo las cuentas de cajero pueden gestionar el menú.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def _can_authorize_orders(user):
+    """Solo cajeros y administradores aprueban pedidos."""
+    return user.is_authenticated and (
+        user.is_superuser or user.groups.filter(name=CASHIER_GROUP).exists()
+    )
+
+
+def cashier_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not _can_authorize_orders(request.user):
+            raise PermissionDenied("Solo las cuentas de cajero pueden aprobar pedidos.")
         return view_func(request, *args, **kwargs)
 
     return wrapped
@@ -363,10 +381,67 @@ def order_detail(request, order_id):
     return render(request, "menu/order_detail.html", {"order": order})
 
 
+ORDER_SECTIONS = (
+    (Order.Status.RECEIVED, "Nuevos"),
+    (Order.Status.PREPARING, "En preparación"),
+    (Order.Status.ON_THE_WAY, "En camino"),
+    (Order.Status.DELIVERED, "Entregados"),
+)
+DELIVERED_ORDERS_SHOWN = 20
+
+
 @panel_required
 def orders(request):
-    """Pantalla de pedidos del personal. Los pedidos aún no están implementados."""
-    return render(request, "menu/orders.html", {"panel_section": "orders"})
+    """Pedidos de los clientes por estado; los nuevos salen primero los más antiguos."""
+    base = Order.objects.select_related("customer").annotate(units=Sum("items__quantity"))
+    sections = []
+    for status, title in ORDER_SECTIONS:
+        queryset = base.filter(status=status)
+        if status == Order.Status.DELIVERED:
+            queryset = queryset.order_by("-created_at")[:DELIVERED_ORDERS_SHOWN]
+        else:
+            queryset = queryset.order_by("created_at")
+        sections.append({"status": status, "title": title, "orders": list(queryset)})
+
+    return render(
+        request,
+        "menu/orders.html",
+        {
+            "panel_section": "orders",
+            "sections": sections,
+            "has_orders": any(section["orders"] for section in sections),
+        },
+    )
+
+
+@panel_required
+def panel_order(request, order_id):
+    order = get_object_or_404(
+        Order.objects.select_related("customer").prefetch_related("items"), pk=order_id
+    )
+    return render(
+        request,
+        "menu/panel_order.html",
+        {
+            "panel_section": "orders",
+            "order": order,
+            "can_authorize": _can_authorize_orders(request.user),
+        },
+    )
+
+
+@cashier_required
+@require_POST
+def order_approve(request, order_id):
+    order = get_object_or_404(Order, pk=order_id)
+    approved = Order.objects.filter(pk=order.pk, status=Order.Status.RECEIVED).update(
+        status=Order.Status.PREPARING
+    )
+    if approved:
+        messages.success(request, f"Aprobamos el pedido #{order.pk}. Ahora está en preparación.")
+    else:
+        messages.error(request, "Este pedido ya no está pendiente de aprobación.")
+    return redirect("menu:panel_order", order_id=order.pk)
 
 
 def _manage_context(request, form=None, product=None, modal=None, deleting=None):

@@ -6,7 +6,7 @@ from django.urls import reverse
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
 from accounts.models import CustomerProfile
 
-from .models import Category, Order, Product
+from .models import Category, Order, OrderItem, Product
 
 
 User = get_user_model()
@@ -358,3 +358,129 @@ class OrderRequestTests(TestCase):
         item = Order.objects.get().items.get(product_name="Hamburguesa mixta")
         self.assertIsNone(item.product)
         self.assertEqual(item.quantity, 2)
+
+
+class OrderAuthorizationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.customer = User.objects.create_user(
+            email="cliente@test.local", password="Clave12345!", first_name="Ana", last_name="Pérez"
+        )
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.other_customer = User.objects.create_user(email="otro@test.local", password="Clave12345!")
+        cls.other_customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(email="cajero@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+        cls.kitchen = User.objects.create_user(email="cocina@test.local", password="Clave12345!")
+        cls.kitchen.groups.add(Group.objects.get(name=KITCHEN_GROUP))
+
+    def _order(self, name="Hamburguesa mixta", quantity=2, status=Order.Status.RECEIVED):
+        order = Order.objects.create(
+            customer=self.customer,
+            status=status,
+            contact_phone="3133954463",
+            delivery_address="Calle 5 # 10-20, barrio Centro",
+            total=15000 * quantity,
+        )
+        OrderItem.objects.create(
+            order=order, product_name=name, unit_price=15000, quantity=quantity
+        )
+        return order
+
+    def test_panel_shows_empty_message_without_orders(self):
+        self.client.force_login(self.cashier)
+        self.assertContains(self.client.get(reverse("menu:orders")), "Todavía no hay pedidos")
+
+    def test_new_order_appears_in_the_cashier_panel(self):
+        order = self._order()
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("menu:orders"))
+        self.assertContains(response, "Nuevos")
+        self.assertContains(response, f"#{order.pk}")
+        self.assertContains(response, "Ana Pérez")
+        self.assertContains(response, "$30.000")
+        self.assertContains(response, reverse("menu:panel_order", args=[order.pk]))
+
+    def test_panel_groups_orders_by_status_and_lists_oldest_new_order_first(self):
+        first = self._order(name="Primero")
+        second = self._order(name="Segundo")
+        preparing = self._order(status=Order.Status.PREPARING)
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("menu:orders"))
+        sections = {section["status"]: section["orders"] for section in response.context["sections"]}
+        self.assertEqual([o.pk for o in sections[Order.Status.RECEIVED]], [first.pk, second.pk])
+        self.assertEqual([o.pk for o in sections[Order.Status.PREPARING]], [preparing.pk])
+        self.assertEqual(sections[Order.Status.DELIVERED], [])
+        self.assertContains(response, "En preparación")
+        self.assertNotContains(response, "Entregados")
+
+    def test_cashier_sees_the_full_order_with_its_status(self):
+        order = self._order()
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(response, "Hamburguesa mixta")
+        self.assertContains(response, "Calle 5 # 10-20, barrio Centro")
+        self.assertContains(response, "3133954463")
+        self.assertContains(response, "Efectivo contra entrega")
+        self.assertContains(response, "Recibido")
+        self.assertContains(response, "Aprobar pedido")
+
+    def test_unknown_order_is_not_found(self):
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(reverse("menu:panel_order", args=[999])).status_code, 404)
+
+    def test_approving_moves_the_order_to_preparation_and_the_customer_sees_it(self):
+        order = self._order()
+        self.client.force_login(self.cashier)
+        response = self.client.post(reverse("menu:order_approve", args=[order.pk]))
+        self.assertRedirects(response, reverse("menu:panel_order", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
+
+        detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertNotContains(detail, "Aprobar pedido")
+
+        self.client.force_login(self.customer)
+        summary = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(summary, "En preparación")
+
+    def test_an_order_cannot_be_approved_twice(self):
+        order = self._order(status=Order.Status.PREPARING)
+        self.client.force_login(self.cashier)
+        response = self.client.post(reverse("menu:order_approve", args=[order.pk]), follow=True)
+        self.assertContains(response, "Este pedido ya no está pendiente de aprobación.")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
+
+    def test_approving_only_works_with_post(self):
+        order = self._order()
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(reverse("menu:order_approve", args=[order.pk])).status_code, 405)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+
+    def test_only_cashiers_can_approve(self):
+        order = self._order()
+        url = reverse("menu:order_approve", args=[order.pk])
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.logout()
+        self.assertIn(reverse("accounts:login"), self.client.post(url).headers["Location"])
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+
+    def test_kitchen_can_see_orders_but_not_approve_them(self):
+        order = self._order()
+        self.client.force_login(self.kitchen)
+        self.assertContains(self.client.get(reverse("menu:orders")), f"#{order.pk}")
+        detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertNotContains(detail, "Aprobar pedido")
+        self.assertContains(detail, "El cajero debe aprobar este pedido")
+
+    def test_customers_cannot_open_the_panel_order_screens(self):
+        order = self._order()
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.get(reverse("menu:orders")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("menu:panel_order", args=[order.pk])).status_code, 403)
