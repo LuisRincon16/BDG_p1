@@ -68,7 +68,7 @@
                             <div class="product-body">
                                 <div class="product-title-row">
                                     <h3>{{ product.name }}</h3>
-                                    {% if not product.is_available %}<span class="availability">Agotado</span>{% elif product.promo_price %}<span class="promo-tag">Promo</span>{% endif %}
+                                    {% if not product.is_available %}<span class="availability">Agotado</span>{% elif not product.delivery_available %}<span class="availability availability-local">Solo en el local</span>{% elif product.promo_price %}<span class="promo-tag">Promo</span>{% endif %}
                                 </div>
                                 <p class="product-description">{% if product.description %}{{ product.description }}{% else %}<span class="description-placeholder">Una opción deliciosa para disfrutar.</span>{% endif %}</p>
                                 <div class="product-footer">
@@ -80,7 +80,9 @@
                                             <strong>{{ product.price|pesos }}</strong>
                                         {% endif %}
                                     </span>
-                                    {% if product.is_available %}
+                                    {% if product.is_available and not product.delivery_available and not can_manage %}
+                                        <button class="button button-disabled button-small" type="button" disabled>Solo en el local</button>
+                                    {% elif product.is_available %}
                                         {% if can_order %}
                                             <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">
                                                 {% csrf_token %}

@@ -182,6 +182,9 @@ def add_to_cart(request, product_id):
         return redirect(back_url)
 
     product = get_object_or_404(Product, pk=product_id, is_available=True)
+    if not product.delivery_available:
+        messages.error(request, f"{product.name} solo se vende en el restaurante, no aplica para domicilio.")
+        return redirect(back_url)
     cart = request.session.get("cart", {})
     if not isinstance(cart, dict):
         cart = {}
@@ -217,7 +220,7 @@ def _sync_cart(request):
         product = products.get(int(key)) if str(key).isdigit() else None
         if product is None:
             continue
-        if not product.is_available:
+        if not product.is_available or not product.delivery_available:
             removed.append(product.name)
             continue
         if isinstance(quantity, int) and 1 <= quantity <= MAX_QUANTITY:

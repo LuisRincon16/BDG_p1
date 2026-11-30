@@ -490,3 +490,7 @@ a:hover { color: #3a2203; }
     .panel-order-card { padding: 16px; }
     .panel-order-card .panel-table { font-size: 15px; }
 }
+
+.availability-local { background: var(--ink); }
+.panel-check { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; }
+.panel-check input { width: 22px; height: 22px; accent-color: var(--panel-amber); }
