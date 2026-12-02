@@ -22,3 +22,67 @@ if (modal) {
     modal.showModal();
     modal.addEventListener("close", () => history.replaceState(null, "", modal.dataset.closeUrl));
 }
+
+const cartForm = document.querySelector("[data-cart-form]");
+const updateButton = cartForm?.querySelector("[data-cart-update]");
+const warning = cartForm?.querySelector("[data-cart-warning]");
+if (updateButton && warning) {
+    const fields = [...cartForm.querySelectorAll("[data-cart-quantity], [data-cart-note]")];
+    const original = new Map(fields.map((input) => [input, input.value]));
+    const confirmButton = cartForm.querySelector("[data-cart-confirm]");
+    const confirmDialog = document.querySelector("[data-order-confirm]");
+    const toast = document.querySelector("[data-cart-toast]");
+    let toastTimer;
+
+    const hasChanges = () => fields.some((input) => input.value !== original.get(input));
+
+    const refreshCartWarning = () => {
+        const changed = hasChanges();
+        updateButton.classList.toggle("is-pending", changed);
+        warning.hidden = !changed;
+        return changed;
+    };
+
+    const showToast = () => {
+        if (!toast) return;
+        toast.hidden = false;
+        toast.classList.add("is-visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.classList.remove("is-visible");
+            toast.hidden = true;
+        }, 4000);
+    };
+
+    fields.forEach((input) => input.addEventListener("input", refreshCartWarning));
+
+    confirmButton?.addEventListener("click", (event) => {
+        event.preventDefault();
+        if (refreshCartWarning()) {
+            showToast();
+            return;
+        }
+        if (confirmDialog && !confirmDialog.open) confirmDialog.showModal();
+    });
+}
+
+const comanda = document.querySelector("[data-comanda]");
+if (comanda) {
+    const items = [...comanda.querySelectorAll("[data-comanda-target]")];
+    const panels = [...comanda.querySelectorAll("[data-comanda-panel]")];
+
+    items.forEach((item) => {
+        item.addEventListener("click", () => {
+            items.forEach((button) => {
+                const selected = button === item;
+                button.classList.toggle("is-selected", selected);
+                button.setAttribute("aria-pressed", String(selected));
+            });
+            panels.forEach((panel) => {
+                const selected = panel.dataset.comandaPanel === item.dataset.comandaTarget;
+                panel.classList.toggle("is-selected", selected);
+                panel.hidden = !selected;
+            });
+        });
+    });
+}

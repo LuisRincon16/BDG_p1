@@ -4,6 +4,16 @@
 {% block title %}Pedido #{{ order.pk }} · Burger Dog Grill{% endblock %}
 
 {% block content %}
+{% if request.user == order.customer %}
+<nav class="order-steps" aria-label="Pasos del pedido">
+    <ol>
+        <li class="is-done"><span class="step-number" aria-hidden="true">✓</span><a href="{% url 'home' %}">Menú</a></li>
+        <li class="is-done"><span class="step-number" aria-hidden="true">✓</span><a href="{% url 'menu:cart' %}">Mi pedido</a></li>
+        <li class="is-current" aria-current="step"><span class="step-number">3</span> Resumen</li>
+    </ol>
+</nav>
+{% endif %}
+
 <section class="cart order-card" aria-labelledby="page-title">
     <div class="cart-heading">
         <div>
@@ -13,10 +23,20 @@
         <span class="role-tag">{{ order.get_status_display }}</span>
     </div>
 
-    <ul class="cart-list">
+    <ul class="cart-list" aria-label="Productos del pedido" tabindex="0">
         {% for item in order.items.all %}
             <li class="order-line">
-                <span class="order-line-name">{{ item.quantity }} × {{ item.product_name }}</span>
+                <div class="order-line-product">
+                    {% if item.product.image %}
+                        <img class="order-line-thumb" src="{{ item.product.image.url }}" alt="" width="56" height="56" loading="lazy" decoding="async">
+                    {% else %}
+                        <span class="order-line-thumb order-line-thumb-empty" aria-hidden="true"></span>
+                    {% endif %}
+                    <div class="order-line-copy">
+                        <span class="order-line-name">{{ item.quantity }} × {{ item.product_name }}</span>
+                        {% if item.notes %}<span class="order-line-notes">{{ item.notes }}</span>{% endif %}
+                    </div>
+                </div>
                 <span class="order-line-price">{{ item.subtotal|pesos }}</span>
             </li>
         {% endfor %}
@@ -27,6 +47,9 @@
         <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
         <div><dt>Celular de contacto</dt><dd>{{ order.contact_phone }}</dd></div>
         <div class="field-wide"><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
+        {% if order.notes %}
+            <div class="field-wide"><dt>Especificaciones</dt><dd>{{ order.notes|linebreaksbr }}</dd></div>
+        {% endif %}
         <div><dt>Hecho el</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
     </dl>
 

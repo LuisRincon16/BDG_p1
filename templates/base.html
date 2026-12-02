@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#1a1410">
     <title>{% block title %}Burger Dog Grill{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=12">
-    <script src="{% static 'js/site.js' %}?v=1" defer></script>
+    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=24">
+    <script src="{% static 'js/site.js' %}?v=4" defer></script>
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block header %}
@@ -18,6 +18,9 @@
         </a>
         <nav class="header-nav" aria-label="Navegación principal">
             <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Menú</a>
+            {% if can_manage_menu or can_prepare_orders %}
+                <a href="{% url 'menu:orders' %}"{% if request.resolver_match.url_name == 'orders' %} aria-current="page"{% endif %}>Pedidos</a>
+            {% endif %}
             {% if user.is_authenticated %}
                 <a href="{% url 'accounts:dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>Mi cuenta</a>
             {% else %}

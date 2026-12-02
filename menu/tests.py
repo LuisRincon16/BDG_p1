@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
 from accounts.models import CustomerProfile
@@ -291,9 +294,9 @@ class OrderRequestTests(TestCase):
 
     def test_invalid_quantities_block_the_order(self):
         self._fill_cart()
-        for bad in ("0", "100", "-1", "abc", "1.5", "²"):
+        for bad in ("0", "11", "100", "-1", "abc", "1.5", "²"):
             response = self._confirm(**{f"qty-{self.burger.pk}": bad})
-            self.assertContains(response, "La cantidad debe ser un número entre 1 y 99.")
+            self.assertContains(response, "La cantidad debe ser un número entre 1 y 10.")
         self.assertEqual(Order.objects.count(), 0)
 
     def test_missing_contact_data_blocks_the_order(self):
@@ -343,6 +346,80 @@ class OrderRequestTests(TestCase):
         self._fill_cart()
         self._confirm(**{"unit_price": "1", "total": "1"})
         self.assertEqual(Order.objects.get().total, 55000)
+
+    def test_product_specifications_are_saved_per_line(self):
+        self._fill_cart()
+        self._confirm(
+            **{
+                f"note-{self.burger.pk}": "Sin cebolla y salsa aparte",
+                f"note-{self.dog.pk}": "",
+            }
+        )
+        order = Order.objects.get()
+        self.assertEqual(
+            order.items.get(product_name="Hamburguesa mixta").notes,
+            "Sin cebolla y salsa aparte",
+        )
+        self.assertEqual(order.items.get(product_name="Perro especial").notes, "")
+
+    def test_updating_the_order_keeps_quantities_and_product_specifications(self):
+        self._fill_cart()
+        self.client.post(
+            self.url,
+            {
+                "action": "update",
+                f"qty-{self.burger.pk}": "2",
+                f"qty-{self.dog.pk}": "1",
+                f"note-{self.burger.pk}": "Sin tomate",
+            },
+        )
+        self.assertEqual(
+            self.client.session["cart"], {str(self.burger.pk): 2, str(self.dog.pk): 1}
+        )
+        self.assertEqual(
+            self.client.session["cart_notes"], {str(self.burger.pk): "Sin tomate"}
+        )
+        self.assertContains(self.client.get(self.url), "Sin tomate")
+
+    def test_cart_marks_the_order_as_pending_when_quantities_or_notes_change(self):
+        self._fill_cart()
+        response = self.client.get(self.url)
+        self.assertContains(response, "data-cart-form")
+        self.assertContains(response, "data-cart-update")
+        self.assertContains(response, "data-cart-warning")
+        self.assertContains(response, "data-cart-quantity", count=2)
+        self.assertContains(response, "data-cart-note", count=2)
+        self.assertContains(response, "Especificaciones (opcional)", count=2)
+        self.assertContains(response, "Actualizar pedido")
+
+    def test_cart_has_the_confirmation_dialog_and_the_pending_order_toast(self):
+        self._fill_cart()
+        response = self.client.get(self.url)
+        self.assertContains(response, "data-cart-confirm")
+        self.assertContains(response, "¿Enviar tu pedido al cajero?")
+        self.assertContains(response, "data-order-confirm")
+        self.assertContains(response, "data-cart-toast")
+        self.assertContains(response, "Actualiza el pedido para continuar.")
+        self.assertContains(response, "order-steps")
+
+    def test_cart_uses_a_placeholder_when_a_product_has_no_image(self):
+        self._fill_cart()
+        response = self.client.get(self.url)
+        self.assertContains(response, "cart-line-thumb-empty", count=2)
+
+    def test_order_summary_shows_only_the_specifications_that_exist(self):
+        self._fill_cart()
+        self._confirm(
+            **{
+                f"note-{self.burger.pk}": "Sin cebolla y salsa aparte",
+                f"note-{self.dog.pk}": "",
+            }
+        )
+        order = Order.objects.get()
+        response = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(response, "order-line-notes")
+        self.assertContains(response, "Sin cebolla y salsa aparte")
+        self.assertNotContains(response, "Sin especificaciones")
 
     def test_order_detail_is_private_to_owner_and_staff(self):
         self._fill_cart()
@@ -427,6 +504,7 @@ class OrderAuthorizationTests(TestCase):
         self.assertContains(response, "3133954463")
         self.assertContains(response, "Efectivo contra entrega")
         self.assertContains(response, "Recibido")
+        self.assertContains(response, "Subtotal")
         self.assertContains(response, "Aprobar pedido")
 
     def test_unknown_order_is_not_found(self):
@@ -440,6 +518,7 @@ class OrderAuthorizationTests(TestCase):
         self.assertRedirects(response, reverse("menu:panel_order", args=[order.pk]))
         order.refresh_from_db()
         self.assertEqual(order.status, Order.Status.PREPARING)
+        self.assertIsNotNone(order.confirmed_at)
 
         detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
         self.assertNotContains(detail, "Aprobar pedido")
@@ -475,19 +554,215 @@ class OrderAuthorizationTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, Order.Status.RECEIVED)
 
-    def test_kitchen_can_see_orders_but_not_approve_them(self):
-        order = self._order()
+    def test_kitchen_sees_only_orders_confirmed_by_the_cashier(self):
+        received = self._order()
+        confirmed = self._order(status=Order.Status.PREPARING)
         self.client.force_login(self.kitchen)
-        self.assertContains(self.client.get(reverse("menu:orders")), f"#{order.pk}")
-        detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+
+        listing = self.client.get(reverse("menu:orders"))
+        self.assertContains(listing, f"<strong>#{confirmed.pk}</strong>")
+        self.assertNotContains(listing, f"<strong>#{received.pk}</strong>")
+
+        detail = self.client.get(reverse("menu:panel_order", args=[confirmed.pk]))
         self.assertNotContains(detail, "Aprobar pedido")
-        self.assertContains(detail, "El cajero debe aprobar este pedido")
+        self.assertContains(detail, "Pedido listo")
+        self.assertEqual(
+            self.client.get(reverse("menu:panel_order", args=[received.pk])).status_code, 404
+        )
 
     def test_customers_cannot_open_the_panel_order_screens(self):
         order = self._order()
         self.client.force_login(self.customer)
         self.assertEqual(self.client.get(reverse("menu:orders")).status_code, 403)
         self.assertEqual(self.client.get(reverse("menu:panel_order", args=[order.pk])).status_code, 403)
+
+
+class KitchenOrderTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        cls.customer = User.objects.create_user(
+            email="cliente@test.local",
+            password="Clave12345!",
+            first_name="Ana",
+            last_name="Pérez",
+        )
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.kitchen = User.objects.create_user(email="cocina@test.local", password="Clave12345!")
+        cls.kitchen.groups.add(Group.objects.get(name=KITCHEN_GROUP))
+        cls.cashier = User.objects.create_user(email="cajero@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    def _order(
+        self,
+        status=Order.Status.PREPARING,
+        confirmed_at=None,
+        notes="",
+        item_notes="",
+        total=30000,
+    ):
+        order = Order.objects.create(
+            customer=self.customer,
+            status=status,
+            contact_phone="3133954463",
+            delivery_address="Calle 5 # 10-20, barrio Centro",
+            notes=notes,
+            total=total,
+        )
+        OrderItem.objects.create(
+            order=order,
+            product_name="Hamburguesa mixta",
+            notes=item_notes,
+            unit_price=15000,
+            quantity=2,
+        )
+        if confirmed_at is not None:
+            Order.objects.filter(pk=order.pk).update(confirmed_at=confirmed_at)
+            order.refresh_from_db()
+        return order
+
+    def test_cashier_confirmation_sends_the_order_to_the_kitchen(self):
+        order = self._order(status=Order.Status.RECEIVED)
+        self.client.force_login(self.cashier)
+        self.client.post(reverse("menu:order_approve", args=[order.pk]))
+
+        order.refresh_from_db()
+        self.assertIsNotNone(order.confirmed_at)
+
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:orders"))
+        self.assertContains(response, f"<strong>#{order.pk}</strong>")
+        self.assertEqual(
+            response.context["pending_orders"][0].arrived_at, order.confirmed_at
+        )
+
+    def test_kitchen_sees_pending_orders_oldest_first_with_arrival_time(self):
+        now = timezone.now()
+        newer = self._order(confirmed_at=now)
+        older = self._order(confirmed_at=now - timedelta(minutes=12))
+        ready = self._order(status=Order.Status.READY, confirmed_at=now - timedelta(minutes=20))
+        received = self._order(status=Order.Status.RECEIVED)
+
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:orders"))
+
+        self.assertContains(response, "Pedidos pendientes")
+        self.assertContains(response, "Hora de llegada")
+        self.assertEqual(
+            [order.pk for order in response.context["pending_orders"]],
+            [older.pk, newer.pk],
+        )
+        self.assertEqual(response.context["pending_orders"][0].arrived_at, older.confirmed_at)
+        self.assertNotContains(response, f"<strong>#{ready.pk}</strong>")
+        self.assertNotContains(response, f"<strong>#{received.pk}</strong>")
+
+    def test_detail_shows_products_quantities_and_product_specifications(self):
+        order = self._order(
+            confirmed_at=timezone.now(), item_notes="Sin cebolla y salsa aparte"
+        )
+        OrderItem.objects.create(
+            order=order, product_name="Perro especial", unit_price=20000, quantity=1
+        )
+
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+
+        self.assertContains(response, "Hamburguesa mixta")
+        self.assertContains(response, "Perro especial")
+        self.assertContains(response, "2×")
+        self.assertContains(response, "1×")
+        self.assertContains(response, "Sin cebolla y salsa aparte")
+        self.assertContains(response, "Comanda")
+        self.assertContains(response, "comanda-items")
+        self.assertContains(response, "Descripción")
+        self.assertContains(response, "Especificaciones")
+        self.assertNotContains(response, "Precio")
+        self.assertNotContains(response, "Subtotal")
+        self.assertNotContains(response, "Dirección de entrega")
+        self.assertNotContains(response, "Método de pago")
+
+    def test_kitchen_marks_a_pending_order_as_ready(self):
+        order = self._order(confirmed_at=timezone.now())
+        self.client.force_login(self.kitchen)
+
+        confirmation = self.client.get(
+            f"{reverse('menu:panel_order', args=[order.pk])}?listo=1"
+        )
+        self.assertContains(confirmation, "¿Seguro que el pedido está listo?")
+        self.assertContains(confirmation, reverse("menu:order_ready", args=[order.pk]))
+
+        response = self.client.post(reverse("menu:order_ready", args=[order.pk]))
+        self.assertRedirects(response, reverse("menu:orders"))
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertIsNotNone(order.ready_at)
+
+        listing = self.client.get(reverse("menu:orders"))
+        self.assertNotContains(listing, f"<strong>#{order.pk}</strong>")
+
+    def test_order_ready_only_accepts_post_and_kitchen_accounts(self):
+        order = self._order(confirmed_at=timezone.now())
+        url = reverse("menu:order_ready", args=[order.pk])
+
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.post(url).status_code, 403)
+
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.post(url).status_code, 403)
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
+
+    def test_order_cannot_be_marked_ready_twice(self):
+        order = self._order(status=Order.Status.READY, confirmed_at=timezone.now())
+        self.client.force_login(self.kitchen)
+
+        response = self.client.post(reverse("menu:order_ready", args=[order.pk]), follow=True)
+        self.assertContains(response, "Este pedido ya no está pendiente en cocina.")
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+
+    def test_kitchen_navigation_does_not_offer_menu_management(self):
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:orders"))
+        self.assertContains(response, f'href="{reverse("menu:orders")}"')
+        self.assertNotContains(response, "Gestión del menú")
+
+        self.client.force_login(self.cashier)
+        self.assertContains(self.client.get(reverse("menu:orders")), "Gestión del menú")
+
+    def test_staff_see_the_orders_link_in_the_public_menu_header(self):
+        orders_link = f'href="{reverse("menu:orders")}">Pedidos'
+
+        self.client.force_login(self.kitchen)
+        self.assertContains(self.client.get(reverse("home")), orders_link)
+
+        self.client.force_login(self.cashier)
+        self.assertContains(self.client.get(reverse("home")), orders_link)
+
+        self.client.force_login(self.customer)
+        self.assertNotContains(self.client.get(reverse("home")), orders_link)
+
+    def test_cashier_does_not_get_the_kitchen_ready_action(self):
+        order = self._order(confirmed_at=timezone.now())
+        self.client.force_login(self.cashier)
+
+        detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertNotContains(detail, "Pedido listo")
+
+        confirmation = self.client.get(
+            f"{reverse('menu:panel_order', args=[order.pk])}?listo=1"
+        )
+        self.assertNotContains(confirmation, "¿Seguro que el pedido está listo?")
+
+    def test_kitchen_empty_state_explains_pending_orders(self):
+        self.client.force_login(self.kitchen)
+        self.assertContains(self.client.get(reverse("menu:orders")), "No hay pedidos pendientes")
 
 
 class MenuLoadAndDeliveryTests(TestCase):

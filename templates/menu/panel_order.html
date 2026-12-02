@@ -15,46 +15,134 @@
     </div>
 </div>
 
-<section class="panel-order-card" aria-label="Detalle del pedido">
-    <table class="panel-table panel-order-items">
-        <thead>
-            <tr>
-                <th scope="col">Producto</th>
-                <th scope="col">Cantidad</th>
-                <th scope="col">Precio</th>
-                <th scope="col">Subtotal</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in order.items.all %}
+<section class="panel-order-card{% if kitchen_view %} panel-order-card-wide{% endif %}" aria-label="Detalle del pedido">
+    {% if kitchen_view %}
+        <div class="comanda-layout" data-comanda>
+            <div class="comanda-column">
+                <section class="comanda-list" aria-label="Comanda">
+                    <h2>Comanda</h2>
+                    <ul class="comanda-items">
+                        {% for item in order.items.all %}
+                            <li>
+                                <button class="comanda-item{% if forloop.first %} is-selected{% endif %}" type="button" data-comanda-target="comanda-item-{{ forloop.counter }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+                                    <span class="comanda-qty">{{ item.quantity }}×</span>
+                                    <span class="comanda-copy">
+                                        <strong>{{ item.product_name }}</strong>
+                                        <span>{{ item.notes|default:"Sin especificaciones"|truncatechars:60 }}</span>
+                                    </span>
+                                </button>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+                <div class="comanda-actions">
+                    {% if order.status == "en_preparacion" %}
+                        {% if can_prepare %}
+                            <a class="panel-button panel-button-primary panel-button-block" href="{% url 'menu:panel_order' order.pk %}?listo=1">Pedido listo</a>
+                        {% else %}
+                            <p class="panel-order-hint">La cocina está preparando este pedido.</p>
+                        {% endif %}
+                    {% elif order.status == "listo_para_despacho" %}
+                        <p class="panel-order-hint">La cocina terminó este pedido y está listo para despacho.</p>
+                    {% endif %}
+                </div>
+            </div>
+            <aside class="comanda-detail" aria-label="Detalle del producto seleccionado">
+                {% for item in order.items.all %}
+                    <div class="comanda-panel{% if forloop.first %} is-selected{% endif %}" data-comanda-panel="comanda-item-{{ forloop.counter }}"{% if not forloop.first %} hidden{% endif %}>
+                        <span class="panel-eyebrow">Producto</span>
+                        <h2>{{ item.product_name }}</h2>
+                        <p class="comanda-detail-qty">Cantidad <strong>{{ item.quantity }}</strong></p>
+                        <dl>
+                            <div>
+                                <dt>Descripción</dt>
+                                <dd>{{ item.product.description|default:"Sin descripción"|linebreaksbr }}</dd>
+                            </div>
+                            <div>
+                                <dt>Especificaciones</dt>
+                                <dd>{{ item.notes|default:"Sin especificaciones"|linebreaksbr }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                {% endfor %}
+            </aside>
+        </div>
+    {% else %}
+        <table class="panel-table panel-order-items">
+            <thead>
                 <tr>
-                    <td><strong>{{ item.product_name }}</strong></td>
-                    <td>{{ item.quantity }}</td>
-                    <td class="panel-muted-cell">{{ item.unit_price|pesos }}</td>
-                    <td>{{ item.subtotal|pesos }}</td>
+                    <th scope="col">Producto</th>
+                    <th scope="col">Cantidad</th>
+                    <th scope="col">Precio</th>
+                    <th scope="col">Subtotal</th>
                 </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    <p class="panel-order-total"><span>Total</span> <strong>{{ order.total|pesos }}</strong></p>
+            </thead>
+            <tbody>
+                {% for item in order.items.all %}
+                    <tr>
+                        <td><strong>{{ item.product_name }}</strong></td>
+                        <td>{{ item.quantity }}</td>
+                        <td class="panel-muted-cell">{{ item.unit_price|pesos }}</td>
+                        <td>{{ item.subtotal|pesos }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="panel-order-total"><span>Total</span> <strong>{{ order.total|pesos }}</strong></p>
 
-    <dl class="panel-order-data">
-        <div><dt>Cliente</dt><dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd></div>
-        <div><dt>Celular</dt><dd>{{ order.contact_phone }}</dd></div>
-        <div><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
-        <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
-        <div><dt>Recibido</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
-    </dl>
+        <dl class="panel-order-data">
+            <div><dt>Cliente</dt><dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd></div>
+            <div><dt>Celular</dt><dd>{{ order.contact_phone }}</dd></div>
+            <div><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
+            <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+            <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
+            {% if order.confirmed_at %}
+                <div><dt>Llegó a cocina</dt><dd>{{ order.confirmed_at|date:"j \d\e F, g:i a" }}</dd></div>
+            {% endif %}
+            {% if order.ready_at %}
+                <div><dt>Listo para despacho</dt><dd>{{ order.ready_at|date:"j \d\e F, g:i a" }}</dd></div>
+            {% endif %}
+            <div class="panel-order-notes">
+                <dt>Especificaciones del cliente</dt>
+                <dd>{{ order.notes|default:"Sin especificaciones"|linebreaksbr }}</dd>
+            </div>
+        </dl>
 
-    {% if order.status == "recibido" %}
-        {% if can_authorize %}
-            <form method="post" action="{% url 'menu:order_approve' order.pk %}">
-                {% csrf_token %}
-                <button class="panel-button panel-button-primary panel-button-block" type="submit">Aprobar pedido</button>
-            </form>
-        {% else %}
-            <p class="panel-order-hint">El cajero debe aprobar este pedido antes de prepararlo.</p>
+        {% if order.status == "recibido" %}
+            {% if can_authorize %}
+                <form method="post" action="{% url 'menu:order_approve' order.pk %}">
+                    {% csrf_token %}
+                    <button class="panel-button panel-button-primary panel-button-block" type="submit">Aprobar pedido</button>
+                </form>
+            {% else %}
+                <p class="panel-order-hint">El cajero debe aprobar este pedido antes de prepararlo.</p>
+            {% endif %}
+        {% elif order.status == "en_preparacion" %}
+            {% if can_prepare %}
+                <a class="panel-button panel-button-primary panel-button-block" href="{% url 'menu:panel_order' order.pk %}?listo=1">Pedido listo</a>
+            {% else %}
+                <p class="panel-order-hint">La cocina está preparando este pedido.</p>
+            {% endif %}
+        {% elif order.status == "listo_para_despacho" %}
+            <p class="panel-order-hint">La cocina terminó este pedido y está listo para despacho.</p>
         {% endif %}
     {% endif %}
 </section>
+
+{% if confirm_ready %}
+<dialog class="panel-modal panel-modal-small" data-modal data-close-url="{% url 'menu:panel_order' order.pk %}" aria-labelledby="ready-title" open>
+    <span class="panel-eyebrow">Confirmar</span>
+    <h2 class="panel-modal-title" id="ready-title">¿Seguro que el pedido está listo?</h2>
+    <p class="panel-confirm-copy">
+        El pedido #{{ order.pk }} pasará a la lista de pedidos listos para despacho del cajero.
+    </p>
+    <div class="panel-modal-actions">
+        <form method="dialog"><button class="panel-button panel-button-outline" type="submit" autofocus>No, todavía no</button></form>
+        <form method="post" action="{% url 'menu:order_ready' order.pk %}">
+            {% csrf_token %}
+            <button class="panel-button panel-button-primary" type="submit">Sí, está listo</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
 {% endblock %}

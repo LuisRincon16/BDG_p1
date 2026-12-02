@@ -7,9 +7,11 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.deletion import ProtectedError
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
@@ -19,7 +21,8 @@ from .forms import CategoryForm, CheckoutForm, ProductForm
 from .models import Category, Order, OrderItem, Product
 
 
-MAX_QUANTITY = 99
+MAX_QUANTITY = 10
+ITEM_NOTES_MAX = 120
 EMPTY_CART_MESSAGE = "Debe añadir al menos un producto al pedido."
 INCOMPLETE_ORDER_MESSAGE = (
     "Completa la cantidad y todos los datos obligatorios antes de enviar tu pedido."
@@ -65,6 +68,24 @@ def cashier_required(view_func):
     def wrapped(request, *args, **kwargs):
         if not _can_authorize_orders(request.user):
             raise PermissionDenied("Solo las cuentas de cajero pueden aprobar pedidos.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def _can_prepare_orders(user):
+    """Solo la cocina y los administradores informan pedidos listos."""
+    return user.is_authenticated and (
+        user.is_superuser or user.groups.filter(name=KITCHEN_GROUP).exists()
+    )
+
+
+def kitchen_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not _can_prepare_orders(request.user):
+            raise PermissionDenied("Solo las cuentas de cocina pueden marcar pedidos listos.")
         return view_func(request, *args, **kwargs)
 
     return wrapped
@@ -195,7 +216,7 @@ def add_to_cart(request, product_id):
     except (TypeError, ValueError):
         quantity = 0
 
-    if quantity >= 99:
+    if quantity >= MAX_QUANTITY:
         messages.info(request, "Ya agregaste el máximo permitido de este producto.")
     else:
         cart[product_key] = quantity + 1
@@ -208,6 +229,11 @@ def add_to_cart(request, product_id):
 def _session_cart(request):
     cart = request.session.get("cart", {})
     return cart if isinstance(cart, dict) else {}
+
+
+def _session_cart_notes(request):
+    notes = request.session.get("cart_notes", {})
+    return notes if isinstance(notes, dict) else {}
 
 
 def _sync_cart(request):
@@ -227,12 +253,32 @@ def _sync_cart(request):
             clean[str(product.pk)] = quantity
     if clean != cart:
         request.session["cart"] = clean
+
+    notes = _session_cart_notes(request)
+    clean_notes = {
+        key: str(note).strip()[:ITEM_NOTES_MAX]
+        for key, note in notes.items()
+        if key in clean and str(note).strip()
+    }
+    if clean_notes != notes:
+        request.session["cart_notes"] = clean_notes
     return removed
+
+
+def _store_cart_notes(request, lines):
+    notes = {
+        str(line["product"].pk): line["notes"] for line in lines if line["notes"]
+    }
+    if notes:
+        request.session["cart_notes"] = notes
+    else:
+        request.session.pop("cart_notes", None)
 
 
 def _cart_lines(request, posted=None):
     """Líneas del carrito; con `posted` toma las cantidades que escribió el cliente."""
     cart = _session_cart(request)
+    notes = _session_cart_notes(request)
     products = Product.objects.in_bulk([int(key) for key in cart])
     lines = []
     for key, quantity in cart.items():
@@ -245,12 +291,14 @@ def _cart_lines(request, posted=None):
             "input": str(quantity),
             "quantity": quantity,
             "subtotal": product.current_price * quantity,
+            "notes": notes.get(str(key), ""),
             "error": "",
         }
         if posted is not None:
             line["input"] = posted.get(f"qty-{key}", "").strip()
             line["quantity"] = None
             line["subtotal"] = None
+            line["notes"] = posted.get(f"note-{key}", "").strip()[:ITEM_NOTES_MAX]
         lines.append(line)
     return lines
 
@@ -289,7 +337,14 @@ def _render_cart(request, lines, form, alert=""):
     return render(
         request,
         "menu/cart.html",
-        {"lines": lines, "form": form, "total": total, "alert": alert},
+        {
+            "lines": lines,
+            "form": form,
+            "total": total,
+            "alert": alert,
+            "max_quantity": MAX_QUANTITY,
+            "max_notes": ITEM_NOTES_MAX,
+        },
     )
 
 
@@ -310,8 +365,12 @@ def cart(request):
 
     if action.startswith("remove:"):
         current = _session_cart(request)
-        if current.pop(action.split(":", 1)[1], None) is not None:
+        key = action.split(":", 1)[1]
+        if current.pop(key, None) is not None:
             request.session["cart"] = current
+            notes = _session_cart_notes(request)
+            notes.pop(key, None)
+            request.session["cart_notes"] = notes
             messages.success(request, "Quitamos el producto de tu pedido.")
         return redirect("menu:cart")
 
@@ -324,7 +383,8 @@ def cart(request):
             request.session["cart"] = {
                 str(line["product"].pk): line["quantity"] for line in lines
             }
-            messages.success(request, "Actualizamos las cantidades de tu pedido.")
+            _store_cart_notes(request, lines)
+            messages.success(request, "Actualizamos tu pedido.")
             return redirect("menu:cart")
         return _render_cart(
             request,
@@ -366,19 +426,23 @@ def cart(request):
                 order=order,
                 product=line["product"],
                 product_name=line["product"].name,
+                notes=line["notes"],
                 unit_price=line["unit_price"],
                 quantity=line["quantity"],
             )
             for line in lines
         )
     request.session["cart"] = {}
+    request.session.pop("cart_notes", None)
     messages.success(request, "¡Recibimos tu pedido! Te avisaremos cuando esté en preparación.")
     return redirect("menu:order_detail", order_id=order.pk)
 
 
 @login_required
 def order_detail(request, order_id):
-    order = get_object_or_404(Order.objects.prefetch_related("items"), pk=order_id)
+    order = get_object_or_404(
+        Order.objects.prefetch_related("items__product"), pk=order_id
+    )
     if order.customer_id != request.user.pk and not _can_see_panel(request.user):
         raise Http404
     return render(request, "menu/order_detail.html", {"order": order})
@@ -395,7 +459,10 @@ DELIVERED_ORDERS_SHOWN = 20
 
 @panel_required
 def orders(request):
-    """Pedidos de los clientes por estado; los nuevos salen primero los más antiguos."""
+    """El cajero ve todos los pedidos; la cocina solo los que ya confirmó el cajero."""
+    if not _can_authorize_orders(request.user):
+        return _kitchen_orders(request)
+
     base = Order.objects.select_related("customer").annotate(units=Sum("items__quantity"))
     sections = []
     for status, title in ORDER_SECTIONS:
@@ -417,10 +484,40 @@ def orders(request):
     )
 
 
+def _kitchen_orders(request):
+    pending = list(
+        Order.objects.filter(status=Order.Status.PREPARING)
+        .select_related("customer")
+        .annotate(units=Sum("items__quantity"))
+        .order_by(Coalesce("confirmed_at", "created_at"), "created_at")
+    )
+    return render(
+        request,
+        "menu/kitchen_orders.html",
+        {
+            "panel_section": "orders",
+            "pending_orders": pending,
+            "has_orders": bool(pending),
+        },
+    )
+
+
 @panel_required
 def panel_order(request, order_id):
     order = get_object_or_404(
-        Order.objects.select_related("customer").prefetch_related("items"), pk=order_id
+        Order.objects.select_related("customer").prefetch_related("items__product"),
+        pk=order_id,
+    )
+    can_authorize = _can_authorize_orders(request.user)
+    can_prepare = _can_prepare_orders(request.user)
+
+    if not can_authorize and order.status == Order.Status.RECEIVED:
+        raise Http404
+
+    confirm_ready = (
+        can_prepare
+        and order.status == Order.Status.PREPARING
+        and request.GET.get("listo") == "1"
     )
     return render(
         request,
@@ -428,7 +525,10 @@ def panel_order(request, order_id):
         {
             "panel_section": "orders",
             "order": order,
-            "can_authorize": _can_authorize_orders(request.user),
+            "can_authorize": can_authorize,
+            "can_prepare": can_prepare,
+            "kitchen_view": can_prepare and not can_authorize,
+            "confirm_ready": confirm_ready,
         },
     )
 
@@ -438,13 +538,29 @@ def panel_order(request, order_id):
 def order_approve(request, order_id):
     order = get_object_or_404(Order, pk=order_id)
     approved = Order.objects.filter(pk=order.pk, status=Order.Status.RECEIVED).update(
-        status=Order.Status.PREPARING
+        status=Order.Status.PREPARING, confirmed_at=timezone.now()
     )
     if approved:
         messages.success(request, f"Aprobamos el pedido #{order.pk}. Ahora está en preparación.")
     else:
         messages.error(request, "Este pedido ya no está pendiente de aprobación.")
     return redirect("menu:panel_order", order_id=order.pk)
+
+
+@kitchen_required
+@require_POST
+def order_ready(request, order_id):
+    order = get_object_or_404(Order, pk=order_id)
+    marked = Order.objects.filter(pk=order.pk, status=Order.Status.PREPARING).update(
+        status=Order.Status.READY, ready_at=timezone.now()
+    )
+    if marked:
+        messages.success(
+            request, f"El pedido #{order.pk} quedó listo para despacho."
+        )
+    else:
+        messages.error(request, "Este pedido ya no está pendiente en cocina.")
+    return redirect("menu:orders")
 
 
 def _manage_context(request, form=None, product=None, modal=None, deleting=None):

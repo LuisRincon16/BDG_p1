@@ -9,6 +9,7 @@ from .views import (
     manage_menu,
     order_approve,
     order_detail,
+    order_ready,
     orders,
     panel_order,
     product_delete,
@@ -26,6 +27,7 @@ urlpatterns = [
     path("pedidos/", orders, name="orders"),
     path("pedidos/<int:order_id>/", panel_order, name="panel_order"),
     path("pedidos/<int:order_id>/aprobar/", order_approve, name="order_approve"),
+    path("pedidos/<int:order_id>/listo/", order_ready, name="order_ready"),
     path("gestionar/", manage_menu, name="manage"),
     path("gestionar/guardar/", product_save, name="product_save"),
     path(
