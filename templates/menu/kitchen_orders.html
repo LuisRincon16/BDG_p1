@@ -19,15 +19,14 @@
     <section class="panel-orders-section" aria-labelledby="pending-orders-title">
         <h2 id="pending-orders-title">Pedidos pendientes <span class="panel-count">{{ pending_orders|length }}</span></h2>
         <div class="panel-table-card">
-            <table class="panel-table">
+            <table class="panel-table panel-orders-table">
                 <thead>
                     <tr>
-                        <th scope="col">Pedido</th>
-                        <th scope="col">Hora de llegada</th>
-                        <th scope="col">Cliente</th>
-                        <th scope="col">Productos</th>
-                        <th scope="col">Especificaciones</th>
-                        <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                        <th class="panel-col-order" scope="col">Pedido</th>
+                        <th class="panel-col-time" scope="col">Hora de llegada</th>
+                        <th class="panel-col-client" scope="col">Cliente</th>
+                        <th class="panel-col-products" scope="col">Productos</th>
+                        <th class="panel-col-action" scope="col"><span class="visually-hidden">Acciones</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -36,8 +35,7 @@
                             <td><strong>#{{ order.pk }}</strong></td>
                             <td class="panel-muted-cell">{{ order.arrived_at|date:"j M, g:i a" }}</td>
                             <td>{{ order.customer.get_full_name|default:order.customer.email }}</td>
-                            <td>{{ order.units }} producto{{ order.units|pluralize:"s" }}</td>
-                            <td class="panel-muted-cell">{{ order.notes|default:"Sin especificaciones"|truncatechars:46 }}</td>
+                            <td>{{ order.units }}</td>
                             <td class="panel-actions-cell">
                                 <a class="panel-button panel-button-primary panel-button-small" href="{% url 'menu:panel_order' order.pk %}">Ver pedido</a>
                             </td>

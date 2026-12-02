@@ -15,7 +15,7 @@
     </div>
 </div>
 
-<section class="panel-order-card{% if kitchen_view %} panel-order-card-wide{% endif %}" aria-label="Detalle del pedido">
+<section class="panel-order-card panel-order-card-wide{% if not kitchen_view %} cashier-order-card{% endif %}" aria-label="Detalle del pedido">
     {% if kitchen_view %}
         <div class="comanda-layout" data-comanda>
             <div class="comanda-column">
@@ -28,7 +28,7 @@
                                     <span class="comanda-qty">{{ item.quantity }}×</span>
                                     <span class="comanda-copy">
                                         <strong>{{ item.product_name }}</strong>
-                                        <span>{{ item.notes|default:"Sin especificaciones"|truncatechars:60 }}</span>
+                                        {% if item.notes %}<span>{{ item.notes|truncatechars:60 }}</span>{% endif %}
                                     </span>
                                 </button>
                             </li>
@@ -50,63 +50,118 @@
             <aside class="comanda-detail" aria-label="Detalle del producto seleccionado">
                 {% for item in order.items.all %}
                     <div class="comanda-panel{% if forloop.first %} is-selected{% endif %}" data-comanda-panel="comanda-item-{{ forloop.counter }}"{% if not forloop.first %} hidden{% endif %}>
-                        <span class="panel-eyebrow">Producto</span>
-                        <h2>{{ item.product_name }}</h2>
-                        <p class="comanda-detail-qty">Cantidad <strong>{{ item.quantity }}</strong></p>
-                        <dl>
+                        <div class="comanda-panel-head">
+                            <div class="comanda-panel-copy">
+                                <span class="panel-eyebrow">Producto</span>
+                                <h2>{{ item.product_name }}</h2>
+                                <p class="comanda-detail-qty"><span>Cantidad</span> <strong>{{ item.quantity }}</strong></p>
+                            </div>
+                            <div class="comanda-detail-media">
+                                {% if item.product.image %}
+                                    <img class="comanda-detail-thumb" src="{{ item.product.image.url }}" alt="" width="180" height="180" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span class="comanda-detail-thumb comanda-detail-thumb-empty" aria-hidden="true"></span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <dl class="comanda-detail-data">
                             <div>
                                 <dt>Descripción</dt>
                                 <dd>{{ item.product.description|default:"Sin descripción"|linebreaksbr }}</dd>
                             </div>
-                            <div>
-                                <dt>Especificaciones</dt>
-                                <dd>{{ item.notes|default:"Sin especificaciones"|linebreaksbr }}</dd>
-                            </div>
+                            {% if item.notes %}
+                                <div>
+                                    <dt>Especificaciones</dt>
+                                    <dd>{{ item.notes|linebreaksbr }}</dd>
+                                </div>
+                            {% endif %}
                         </dl>
                     </div>
                 {% endfor %}
             </aside>
         </div>
     {% else %}
-        <table class="panel-table panel-order-items">
-            <thead>
-                <tr>
-                    <th scope="col">Producto</th>
-                    <th scope="col">Cantidad</th>
-                    <th scope="col">Precio</th>
-                    <th scope="col">Subtotal</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in order.items.all %}
-                    <tr>
-                        <td><strong>{{ item.product_name }}</strong></td>
-                        <td>{{ item.quantity }}</td>
-                        <td class="panel-muted-cell">{{ item.unit_price|pesos }}</td>
-                        <td>{{ item.subtotal|pesos }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        <p class="panel-order-total"><span>Total</span> <strong>{{ order.total|pesos }}</strong></p>
-
-        <dl class="panel-order-data">
-            <div><dt>Cliente</dt><dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd></div>
-            <div><dt>Celular</dt><dd>{{ order.contact_phone }}</dd></div>
-            <div><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
-            <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
-            <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
-            {% if order.confirmed_at %}
-                <div><dt>Llegó a cocina</dt><dd>{{ order.confirmed_at|date:"j \d\e F, g:i a" }}</dd></div>
-            {% endif %}
-            {% if order.ready_at %}
-                <div><dt>Listo para despacho</dt><dd>{{ order.ready_at|date:"j \d\e F, g:i a" }}</dd></div>
-            {% endif %}
-            <div class="panel-order-notes">
-                <dt>Especificaciones del cliente</dt>
-                <dd>{{ order.notes|default:"Sin especificaciones"|linebreaksbr }}</dd>
+        <div class="comanda-layout cashier-comanda" data-comanda>
+            <div class="comanda-column">
+                <section class="comanda-list" aria-label="Productos del pedido">
+                    <h2>Productos</h2>
+                    <ul class="comanda-items">
+                        {% for item in order.items.all %}
+                            <li>
+                                <button class="comanda-item{% if forloop.first %} is-selected{% endif %}" type="button" data-comanda-target="cashier-item-{{ forloop.counter }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+                                    <span class="comanda-qty">{{ item.quantity }}×</span>
+                                    <span class="comanda-copy">
+                                        <strong>{{ item.product_name }}</strong>
+                                        <span class="cashier-item-prices">
+                                            <span>{{ item.unit_price|pesos }} c/u</span>
+                                            <span class="cashier-item-subtotal">{{ item.subtotal|pesos }}</span>
+                                        </span>
+                                    </span>
+                                </button>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <p class="comanda-scroll-hint" data-comanda-scroll-hint hidden>Desliza para ver más productos</p>
+                </section>
+                <div class="cashier-total">
+                    <span>Total</span>
+                    <strong>{{ order.total|pesos }}</strong>
+                </div>
             </div>
-        </dl>
+            <aside class="comanda-detail cashier-specs" aria-label="Especificaciones del producto seleccionado">
+                {% for item in order.items.all %}
+                    <div class="comanda-panel{% if forloop.first %} is-selected{% endif %}" data-comanda-panel="cashier-item-{{ forloop.counter }}"{% if not forloop.first %} hidden{% endif %}>
+                        <div class="comanda-panel-head">
+                            <div class="comanda-panel-copy">
+                                <span class="panel-eyebrow">Especificaciones</span>
+                                <h2>{{ item.product_name }}</h2>
+                                <p class="comanda-detail-qty"><span>Cantidad</span> <strong>{{ item.quantity }}</strong></p>
+                                <div class="cashier-detail-prices">
+                                    <div><span>Precio unitario</span><strong>{{ item.unit_price|pesos }}</strong></div>
+                                    <div><span>Subtotal</span><strong>{{ item.subtotal|pesos }}</strong></div>
+                                </div>
+                            </div>
+                            <div class="comanda-detail-media">
+                                {% if item.product.image %}
+                                    <img class="comanda-detail-thumb" src="{{ item.product.image.url }}" alt="" width="180" height="180" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span class="comanda-detail-thumb comanda-detail-thumb-empty" aria-hidden="true"></span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <dl class="comanda-detail-data">
+                            <div>
+                                <dt>Descripción</dt>
+                                <dd>{{ item.product.description|default:"Sin descripción"|linebreaksbr }}</dd>
+                            </div>
+                            {% if item.notes %}
+                                <div>
+                                    <dt>Especificaciones</dt>
+                                    <dd>{{ item.notes|linebreaksbr }}</dd>
+                                </div>
+                            {% endif %}
+                        </dl>
+                    </div>
+                {% endfor %}
+            </aside>
+        </div>
+
+        <section class="cashier-customer" aria-label="Datos del cliente y entrega">
+            <h2>Datos del cliente y entrega</h2>
+            <dl class="panel-order-data">
+                <div><dt>Cliente</dt><dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd></div>
+                <div><dt>Celular</dt><dd>{{ order.contact_phone }}</dd></div>
+                <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+                <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
+                {% if order.confirmed_at %}
+                    <div><dt>Llegó a cocina</dt><dd>{{ order.confirmed_at|date:"j \d\e F, g:i a" }}</dd></div>
+                {% endif %}
+                {% if order.ready_at %}
+                    <div><dt>Listo para despacho</dt><dd>{{ order.ready_at|date:"j \d\e F, g:i a" }}</dd></div>
+                {% endif %}
+                <div class="field-wide"><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
+            </dl>
+        </section>
 
         {% if order.status == "recibido" %}
             {% if can_authorize %}

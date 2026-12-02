@@ -507,6 +507,34 @@ class OrderAuthorizationTests(TestCase):
         self.assertContains(response, "Subtotal")
         self.assertContains(response, "Aprobar pedido")
 
+    def test_cashier_detail_uses_a_comanda_layout_with_prices_and_per_product_notes(self):
+        order = self._order()
+        OrderItem.objects.filter(order=order).update(notes="Sin cebolla y salsa aparte")
+        order.notes = "Llamar cuando llegue"
+        order.save(update_fields=["notes"])
+
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+
+        self.assertContains(response, "cashier-comanda")
+        self.assertContains(response, "cashier-order-card")
+        self.assertContains(response, "Productos")
+        self.assertContains(response, "Precio unitario")
+        self.assertContains(response, "Especificaciones")
+        self.assertContains(response, "$15.000")
+        self.assertContains(response, "$30.000")
+        self.assertContains(response, "Sin cebolla y salsa aparte")
+        self.assertContains(response, "Datos del cliente y entrega")
+        self.assertContains(response, "Desliza para ver más productos")
+        self.assertNotContains(response, "Llamar cuando llegue")
+        self.assertNotContains(response, "Especificaciones del cliente")
+
+    def test_cashier_detail_uses_a_placeholder_when_the_product_has_no_image(self):
+        order = self._order()
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(response, "comanda-detail-thumb-empty")
+
     def test_unknown_order_is_not_found(self):
         self.client.force_login(self.cashier)
         self.assertEqual(self.client.get(reverse("menu:panel_order", args=[999])).status_code, 404)
@@ -648,6 +676,7 @@ class KitchenOrderTests(TestCase):
 
         self.assertContains(response, "Pedidos pendientes")
         self.assertContains(response, "Hora de llegada")
+        self.assertNotContains(response, "Especificaciones")
         self.assertEqual(
             [order.pk for order in response.context["pending_orders"]],
             [older.pk, newer.pk],
@@ -680,6 +709,32 @@ class KitchenOrderTests(TestCase):
         self.assertNotContains(response, "Subtotal")
         self.assertNotContains(response, "Dirección de entrega")
         self.assertNotContains(response, "Método de pago")
+
+    def test_detail_hides_specifications_when_the_product_has_none(self):
+        order = self._order(confirmed_at=timezone.now())
+
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+
+        self.assertContains(response, "Descripción")
+        self.assertNotContains(response, "Especificaciones")
+        self.assertNotContains(response, "Sin especificaciones")
+
+    def test_detail_uses_a_placeholder_when_the_product_has_no_image(self):
+        product = Product.objects.create(
+            category=Category.objects.get(name="Bebidas"),
+            name="Agua sin foto",
+            description="Botella de agua",
+            price=5000,
+        )
+        order = self._order(confirmed_at=timezone.now())
+        OrderItem.objects.filter(order=order).update(product=product)
+
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+
+        self.assertContains(response, "comanda-detail-media")
+        self.assertContains(response, "comanda-detail-thumb-empty")
 
     def test_kitchen_marks_a_pending_order_as_ready(self):
         order = self._order(confirmed_at=timezone.now())

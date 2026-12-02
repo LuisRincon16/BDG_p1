@@ -85,4 +85,15 @@ if (comanda) {
             });
         });
     });
+
+    const list = comanda.querySelector(".comanda-items");
+    const hint = comanda.querySelector("[data-comanda-scroll-hint]");
+    if (list && hint) {
+        const updateHint = () => {
+            hint.hidden = list.scrollHeight - list.scrollTop <= list.clientHeight + 4;
+        };
+        list.addEventListener("scroll", updateHint, { passive: true });
+        window.addEventListener("resize", updateHint);
+        updateHint();
+    }
 }
