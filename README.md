@@ -4,6 +4,8 @@
 
 > Está en el plan gratuito de Render. Si nadie la ha abierto en un rato, la primera carga puede tardar cerca de un minuto.
 
+![Menú de Burger Dog Grill](docs/capturas/1-menu.png)
+
 ## Contexto del proyecto
 
 Este es el proyecto final de la materia **Ingeniería de Software**. Lo desarrolla el equipo **2.8**, de 5 integrantes, con una empresa real: **Burger Dog Grill**. El objetivo es aplicar el ciclo completo de la ingeniería de software: levantamiento de requisitos, historias de usuario, metodologías ágiles, diseño, desarrollo, pruebas y despliegue.
@@ -36,6 +38,24 @@ Flujo del pedido:
 Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara y marca listo  →  En camino  →  Entregado
    (Recibido)           (En preparación)            (Listo para despacho)
 ```
+
+## Capturas
+
+| Menú | Carrito |
+|---|---|
+| ![Menú](docs/capturas/1-menu.png) | ![Carrito](docs/capturas/3-carrito.png) |
+
+| Registro de clientes | Pedido confirmado |
+|---|---|
+| ![Registro](docs/capturas/2-registro.png) | ![Pedido confirmado](docs/capturas/4-pedido-confirmado.png) |
+
+| Panel del cajero: pedidos | Detalle y aprobación |
+|---|---|
+| ![Panel de pedidos](docs/capturas/5-panel-pedidos.png) | ![Detalle del pedido](docs/capturas/6-detalle-pedido.png) |
+
+| Gestión del menú |
+|---|
+| ![Gestión del menú](docs/capturas/7-gestion-menu.png) |
 
 ## Qué hace el sistema
 
