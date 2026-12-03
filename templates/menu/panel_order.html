@@ -24,12 +24,16 @@
                     <ul class="comanda-items">
                         {% for item in order.items.all %}
                             <li>
-                                <button class="comanda-item{% if forloop.first %} is-selected{% endif %}" type="button" data-comanda-target="comanda-item-{{ forloop.counter }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+                                <button class="comanda-item{% if forloop.first %} is-selected{% endif %}{% if item.notes %} has-notes{% endif %}" type="button" data-comanda-target="comanda-item-{{ forloop.counter }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
                                     <span class="comanda-qty">{{ item.quantity }}×</span>
                                     <span class="comanda-copy">
                                         <strong>{{ item.product_name }}</strong>
                                         {% if item.notes %}<span>{{ item.notes|truncatechars:60 }}</span>{% endif %}
                                     </span>
+                                    {% if item.notes %}
+                                        <span class="comanda-item-flag" aria-hidden="true"></span>
+                                        <span class="visually-hidden">Tiene especificaciones</span>
+                                    {% endif %}
                                 </button>
                             </li>
                         {% endfor %}
@@ -88,7 +92,7 @@
                     <ul class="comanda-items">
                         {% for item in order.items.all %}
                             <li>
-                                <button class="comanda-item{% if forloop.first %} is-selected{% endif %}" type="button" data-comanda-target="cashier-item-{{ forloop.counter }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+                                <button class="comanda-item{% if forloop.first %} is-selected{% endif %}{% if item.notes %} has-notes{% endif %}" type="button" data-comanda-target="cashier-item-{{ forloop.counter }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
                                     <span class="comanda-qty">{{ item.quantity }}×</span>
                                     <span class="comanda-copy">
                                         <strong>{{ item.product_name }}</strong>
@@ -97,6 +101,10 @@
                                             <span class="cashier-item-subtotal">{{ item.subtotal|pesos }}</span>
                                         </span>
                                     </span>
+                                    {% if item.notes %}
+                                        <span class="comanda-item-flag" aria-hidden="true"></span>
+                                        <span class="visually-hidden">Tiene especificaciones</span>
+                                    {% endif %}
                                 </button>
                             </li>
                         {% endfor %}

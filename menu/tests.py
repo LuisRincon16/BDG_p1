@@ -521,6 +521,8 @@ class OrderAuthorizationTests(TestCase):
         self.assertContains(response, "Productos")
         self.assertContains(response, "Precio unitario")
         self.assertContains(response, "Especificaciones")
+        self.assertContains(response, "comanda-item-flag")
+        self.assertContains(response, "Tiene especificaciones")
         self.assertContains(response, "$15.000")
         self.assertContains(response, "$30.000")
         self.assertContains(response, "Sin cebolla y salsa aparte")
@@ -528,6 +530,18 @@ class OrderAuthorizationTests(TestCase):
         self.assertContains(response, "Desliza para ver más productos")
         self.assertNotContains(response, "Llamar cuando llegue")
         self.assertNotContains(response, "Especificaciones del cliente")
+
+    def test_cashier_detail_only_marks_products_with_specifications(self):
+        order = self._order()
+        OrderItem.objects.filter(order=order).update(notes="Sin cebolla")
+        OrderItem.objects.create(
+            order=order, product_name="Sin especificaciones", unit_price=10000, quantity=1
+        )
+
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+
+        self.assertEqual(response.content.decode().count("comanda-item-flag"), 1)
 
     def test_cashier_detail_uses_a_placeholder_when_the_product_has_no_image(self):
         order = self._order()
@@ -705,6 +719,7 @@ class KitchenOrderTests(TestCase):
         self.assertContains(response, "comanda-items")
         self.assertContains(response, "Descripción")
         self.assertContains(response, "Especificaciones")
+        self.assertEqual(response.content.decode().count("comanda-item-flag"), 1)
         self.assertNotContains(response, "Precio")
         self.assertNotContains(response, "Subtotal")
         self.assertNotContains(response, "Dirección de entrega")

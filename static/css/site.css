@@ -595,6 +595,9 @@ a:hover { color: #3a2203; }
 .comanda-panel dt { color: var(--panel-amber); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .comanda-panel dd { margin: 4px 0 0; font-size: 16px; font-weight: 600; line-height: 1.55; overflow-wrap: anywhere; }
 .cashier-item-prices { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.comanda-item { position: relative; }
+.comanda-item.has-notes .comanda-copy { padding-right: 24px; }
+.comanda-item-flag { position: absolute; top: 14px; right: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel-amber); box-shadow: 0 0 0 2px var(--panel-paper); }
 .comanda-copy .cashier-item-subtotal { color: var(--panel-ink); font-weight: 700; }
 .cashier-detail-prices { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 12px; }
 .cashier-detail-prices span { display: block; color: var(--panel-amber); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
