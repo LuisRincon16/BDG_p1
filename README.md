@@ -30,13 +30,13 @@ Una aplicación web para gestionar los domicilios de punta a punta:
 
 - El **cliente** ve el menú, arma su pedido, lo envía y consulta su estado.
 - El **cajero** recibe el pedido en su panel, lo revisa y lo aprueba antes de que pase a cocina. También administra el menú.
-- La **cocina** ve los pedidos ya aprobados para empezar a preparar.
+- La **cocina** ve los pedidos ya aprobados, con sus especificaciones, para empezar a preparar. Cuando termina, los marca como listos para despacho.
 
 Flujo del pedido:
 
 ```
-Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara  →  En camino  →  Entregado
-   (Recibido)           (En preparación)
+Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara y marca listo  →  En camino  →  Entregado
+   (Recibido)           (En preparación)            (Listo para despacho)
 ```
 
 ## Capturas
@@ -64,20 +64,24 @@ Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara  →  En cam
 - **Registro e inicio de sesión** con correo y contraseña. Guarda nombre, celular y dirección de entrega para no pedirlos en cada pedido.
 - **Menú** con 50 productos en 7 categorías, buscador y filtro por categoría. Muestra precio de promoción y marca los productos agotados.
 - **Carrito** con cantidades editables. Valida que haya al menos un producto y que los datos obligatorios estén completos.
+- **Especificaciones por producto** (opcional, hasta 120 caracteres), por ejemplo "sin cebolla, salsa aparte". Llegan hasta la cocina.
 - **Pedido a domicilio** con pago en efectivo contra entrega. Al confirmar, muestra el resumen del pedido.
 - **Seguimiento:** el detalle del pedido muestra su estado actual.
 - **Mis datos:** el cliente edita su información y cambia su contraseña.
 
 ### Cajero
 
-- **Panel de pedidos** agrupado por estado (Nuevos, En preparación, En camino, Entregados). Se actualiza solo cada 30 segundos.
+- **Panel de pedidos** agrupado por estado (Nuevos, En preparación, Listos para despacho, En camino, Entregados). Se actualiza solo cada 30 segundos.
 - **Revisión del pedido** con productos, total, celular, dirección y método de pago.
 - **Aprobación:** al aprobar, el pedido pasa a "En preparación" y el cliente ve el cambio. Un pedido no se puede aprobar dos veces.
 - **Gestión del menú:** crear, editar y eliminar productos y categorías; poner precio de promoción; marcar un producto como agotado; marcar los productos que solo se venden en el local.
 
 ### Cocina
 
-- Ve el panel de pedidos, pero no puede aprobarlos ni editar el menú.
+- **Pedidos pendientes:** ve solo los pedidos que el cajero ya aprobó, del más antiguo al más reciente, con su hora de ingreso.
+- **Detalle del pedido:** abre cada pedido y ve los productos, las cantidades y las especificaciones del cliente.
+- **Listo para despacho:** al terminar, marca el pedido como listo y sale de su lista. Un pedido no se puede marcar dos veces.
+- No puede aprobar pedidos ni editar el menú.
 
 ### Reglas de negocio importantes
 
@@ -88,7 +92,7 @@ Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara  →  En cam
 
 ## Metodología
 
-Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación en formato Dado / Cuando / Entonces. El Product Backlog tiene 10 historias. El Sprint 1 incluye HU01, HU05, HU06, HU08 y HU09.
+Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación en formato Dado / Cuando / Entonces. El Product Backlog tiene 10 historias. El Sprint 1 incluye HU01, HU05, HU06, HU08 y HU09, y las cinco están hechas.
 
 | ID | Historia | Estado |
 |---|---|---|
@@ -99,7 +103,7 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | HU05 | Gestionar menú | Hecha |
 | HU06 | Autorizar el pedido | Hecha |
 | HU07 | Elegir método de pago | Parcial: hoy solo efectivo |
-| HU08 | Informar pedido en cocina | Pendiente |
+| HU08 | Informar pedido en cocina | Hecha |
 | HU09 | Registro de cliente | Hecha |
 | HU10 | Consultar estado de pedido | Parcial: el estado se ve en el detalle del pedido |
 
@@ -137,8 +141,8 @@ User ─┬─ CustomerProfile (celular, dirección)
 ```
 
 - **User:** inicia sesión con correo. Su rol depende del grupo: Clientes, Cajeros o Cocina.
-- **Order:** cliente, estado, método de pago, celular, dirección, total y fecha.
-- **OrderItem:** copia del nombre, el precio y la cantidad de cada producto del pedido.
+- **Order:** cliente, estado, método de pago, celular, dirección, total, fecha y las horas en que el cajero lo confirmó y la cocina lo dejó listo.
+- **OrderItem:** copia del nombre, el precio y la cantidad de cada producto del pedido, más las especificaciones del cliente.
 - **Product:** nombre, descripción, precio, precio de promoción, imagen, disponibilidad y si aplica para domicilio.
 
 ### Rutas principales
@@ -150,14 +154,15 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/cuenta/ingresar/` | Todos | Iniciar sesión |
 | `/menu/carrito/` | Clientes | Carrito y confirmación del pedido |
 | `/menu/pedido/<id>/` | Dueño del pedido y personal | Resumen y estado |
-| `/menu/pedidos/` | Cajero y cocina | Panel de pedidos |
-| `/menu/pedidos/<id>/` | Cajero y cocina | Detalle y aprobación |
+| `/menu/pedidos/` | Cajero y cocina | Panel del cajero con todos los pedidos; la cocina ve solo los aprobados |
+| `/menu/pedidos/<id>/` | Cajero y cocina | Detalle del pedido y aprobación |
+| `/menu/pedidos/<id>/listo/` | Cocina | Marca el pedido como listo para despacho |
 | `/menu/gestionar/` | Cajero | Gestión del menú |
 | `/salud/` | Automática | Consulta la base de datos |
 
 ### Pruebas
 
-El proyecto tiene 58 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 79 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 python manage.py test
@@ -175,8 +180,7 @@ Las fotos de los productos se guardan en Supabase Storage. La guía está en [`G
 
 ## Próximos pasos
 
-- HU08: pantalla de cocina con los pedidos aprobados.
 - HU02: comanda digital automática.
 - HU03 y HU07: pago en línea con Wompi.
-- Estados "En camino" y "Entregado" desde el panel.
+- Estados "En camino" y "Entregado" desde el panel, con el despacho del pedido.
 - Fotos de todos los productos del menú.
