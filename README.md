@@ -1,41 +1,182 @@
-# Burger Dog Grill
+# Burger Dog Grill · Sistema de pedidos a domicilio
 
-Aplicación web para apoyar los pedidos a domicilio de Burger Dog Grill, en Garzón, Huila. Es un proyecto académico que sigue en desarrollo. Por ahora tiene registro de clientes e inicio de sesión.
+**Sitio en línea:** https://burger-dog-grill-gsyt.onrender.com
 
-**Sitio en línea:** https://burger-dog-grill.onrender.com/
+> Está en el plan gratuito de Render. Si nadie la ha abierto en un rato, la primera carga puede tardar cerca de un minuto.
 
-> Está en el plan gratuito de Render: si nadie la ha abierto en un rato, la primera carga puede tardar cerca de un minuto.
+![Menú de Burger Dog Grill](docs/capturas/1-menu.png)
 
-## Tecnologías
+## Contexto del proyecto
 
-- Python y Django
-- HTML, CSS y JavaScript
-- SQLite para trabajar localmente; PostgreSQL al desplegar
+Este es el proyecto final de la materia **Ingeniería de Software**. Lo desarrolla el equipo **2.8**, de 5 integrantes, con una empresa real: **Burger Dog Grill**. El objetivo es aplicar el ciclo completo de la ingeniería de software: levantamiento de requisitos, historias de usuario, metodologías ágiles, diseño, desarrollo, pruebas y despliegue.
 
-## Ejecutar en Windows
+### La empresa
 
-Abre una terminal en esta carpeta y ejecuta:
+Burger Dog Grill es un restaurante de comidas rápidas en Garzón, Huila. Vende hamburguesas, perros calientes premium, papas y otras especialidades. Su hamburguesa Tropical Pork fue ganadora del Burger Master 2026.
 
-```bat
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r requirements.txt
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
+| | |
+|---|---|
+| Dirección | Calle 5 N° 7, esquina, barrio Centro, Garzón (Huila) |
+| Domicilios | WhatsApp 313 395 4463 |
+| Instagram | [@burgerdog.co](https://www.instagram.com/burgerdog.co/) |
+
+### El problema
+
+Hoy los domicilios se toman por WhatsApp. El pedido pasa por una persona que lo escribe y lo repite en la cocina, y en ese camino se cometen errores de digitación, hay información incompleta y el cliente no sabe en qué va su pedido.
+
+### La solución
+
+Una aplicación web para gestionar los domicilios de punta a punta:
+
+- El **cliente** ve el menú, arma su pedido, lo envía y consulta su estado.
+- El **cajero** recibe el pedido en su panel, lo revisa y lo aprueba antes de que pase a cocina. También administra el menú.
+- La **cocina** ve los pedidos ya aprobados para empezar a preparar.
+
+Flujo del pedido:
+
+```
+Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara  →  En camino  →  Entregado
+   (Recibido)           (En preparación)
 ```
 
-Después abre `http://127.0.0.1:8000/`. Django pide el correo y la contraseña del administrador en la terminal. Para crear cuentas de cajero o cocina, entra al panel `/admin/` y asígnales el grupo correspondiente.
+## Capturas
 
-Los cajeros entran a `/menu/gestionar/` para crear, editar y quitar productos y
-categorías. En `/menu/pedidos/` revisan los pedidos: aprueban los nuevos y los
-envían a preparación. La cocina ve allí los pedidos confirmados, los abre para
-consultar productos, cantidades y especificaciones, y los marca como listos
-para despacho. Las cuentas de cliente no pueden entrar a esas pantallas ni
-gestionar el menú.
+| Menú | Carrito |
+|---|---|
+| ![Menú](docs/capturas/1-menu.png) | ![Carrito](docs/capturas/3-carrito.png) |
 
-La configuración de despliegue está en `render.yaml`. Las claves y la dirección de la base de datos se agregan en Render; no se guardan en este repositorio.
+| Registro de clientes | Pedido confirmado |
+|---|---|
+| ![Registro](docs/capturas/2-registro.png) | ![Pedido confirmado](docs/capturas/4-pedido-confirmado.png) |
 
-Las imágenes de los productos se guardan en Supabase Storage cuando el proyecto
-corre en Render. Para configurarlo y subir las fotos que ya existen, sigue
-[`GUIA_IMAGENES_SUPABASE.md`](GUIA_IMAGENES_SUPABASE.md).
+| Panel del cajero: pedidos | Detalle y aprobación |
+|---|---|
+| ![Panel de pedidos](docs/capturas/5-panel-pedidos.png) | ![Detalle del pedido](docs/capturas/6-detalle-pedido.png) |
+
+| Gestión del menú |
+|---|
+| ![Gestión del menú](docs/capturas/7-gestion-menu.png) |
+
+## Qué hace el sistema
+
+### Cliente
+
+- **Registro e inicio de sesión** con correo y contraseña. Guarda nombre, celular y dirección de entrega para no pedirlos en cada pedido.
+- **Menú** con 50 productos en 7 categorías, buscador y filtro por categoría. Muestra precio de promoción y marca los productos agotados.
+- **Carrito** con cantidades editables. Valida que haya al menos un producto y que los datos obligatorios estén completos.
+- **Pedido a domicilio** con pago en efectivo contra entrega. Al confirmar, muestra el resumen del pedido.
+- **Seguimiento:** el detalle del pedido muestra su estado actual.
+- **Mis datos:** el cliente edita su información y cambia su contraseña.
+
+### Cajero
+
+- **Panel de pedidos** agrupado por estado (Nuevos, En preparación, En camino, Entregados). Se actualiza solo cada 30 segundos.
+- **Revisión del pedido** con productos, total, celular, dirección y método de pago.
+- **Aprobación:** al aprobar, el pedido pasa a "En preparación" y el cliente ve el cambio. Un pedido no se puede aprobar dos veces.
+- **Gestión del menú:** crear, editar y eliminar productos y categorías; poner precio de promoción; marcar un producto como agotado; marcar los productos que solo se venden en el local.
+
+### Cocina
+
+- Ve el panel de pedidos, pero no puede aprobarlos ni editar el menú.
+
+### Reglas de negocio importantes
+
+- Algunos productos (las Burgers Cheddar y las Papas premium) **no aplican para domicilio**. Salen con la etiqueta "Solo en el local" y no se pueden agregar al carrito.
+- El precio y el total del pedido los calcula el servidor. El cliente no puede modificarlos.
+- El pedido guarda una copia del nombre y el precio de cada producto. Si el producto cambia o se elimina después, el historial no se altera.
+- Tras 5 intentos fallidos de inicio de sesión, el correo queda bloqueado 15 minutos.
+
+## Metodología
+
+Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación en formato Dado / Cuando / Entonces. El Product Backlog tiene 10 historias. El Sprint 1 incluye HU01, HU05, HU06, HU08 y HU09.
+
+| ID | Historia | Estado |
+|---|---|---|
+| HU01 | Solicitar pedido | Hecha |
+| HU02 | Generar una comanda | Pendiente |
+| HU03 | Pago en línea | Pendiente (pasarela elegida: Wompi) |
+| HU04 | Ver menú | Hecha |
+| HU05 | Gestionar menú | Hecha |
+| HU06 | Autorizar el pedido | Hecha |
+| HU07 | Elegir método de pago | Parcial: hoy solo efectivo |
+| HU08 | Informar pedido en cocina | Pendiente |
+| HU09 | Registro de cliente | Hecha |
+| HU10 | Consultar estado de pedido | Parcial: el estado se ve en el detalle del pedido |
+
+Cada historia se desarrolla en su propia rama (`feature/...`), se revisa con las pruebas automáticas y entra a `main` por Pull Request.
+
+## Diseño técnico
+
+### Tecnologías
+
+| Parte | Herramienta |
+|---|---|
+| Lenguaje y framework | Python 3.12 y Django 5.2 |
+| Interfaz | HTML, CSS y JavaScript, con diseño pensado primero para celular |
+| Base de datos | SQLite en local; PostgreSQL (Supabase) en producción |
+| Imágenes de productos | Supabase Storage |
+| Despliegue | Render, con `render.yaml` |
+| Archivos estáticos | WhiteNoise |
+| Automatización | GitHub Actions |
+
+### Estructura
+
+```
+burgerdog/   Configuración del proyecto, rutas y ruta de salud (/salud/)
+accounts/    Usuarios, roles, registro, inicio de sesión y perfil del cliente
+menu/        Catálogo, carrito, pedidos, panel del cajero y gestión del menú
+templates/   Plantillas HTML
+static/      CSS, JavaScript, fuentes e imágenes
+```
+
+### Modelo de datos
+
+```
+User ─┬─ CustomerProfile (celular, dirección)
+      └─< Order ─< OrderItem >─ Product >─ Category
+```
+
+- **User:** inicia sesión con correo. Su rol depende del grupo: Clientes, Cajeros o Cocina.
+- **Order:** cliente, estado, método de pago, celular, dirección, total y fecha.
+- **OrderItem:** copia del nombre, el precio y la cantidad de cada producto del pedido.
+- **Product:** nombre, descripción, precio, precio de promoción, imagen, disponibilidad y si aplica para domicilio.
+
+### Rutas principales
+
+| Ruta | Para quién | Qué hace |
+|---|---|---|
+| `/` | Todos | Menú |
+| `/cuenta/registro/` | Visitantes | Crear cuenta de cliente |
+| `/cuenta/ingresar/` | Todos | Iniciar sesión |
+| `/menu/carrito/` | Clientes | Carrito y confirmación del pedido |
+| `/menu/pedido/<id>/` | Dueño del pedido y personal | Resumen y estado |
+| `/menu/pedidos/` | Cajero y cocina | Panel de pedidos |
+| `/menu/pedidos/<id>/` | Cajero y cocina | Detalle y aprobación |
+| `/menu/gestionar/` | Cajero | Gestión del menú |
+| `/salud/` | Automática | Consulta la base de datos |
+
+### Pruebas
+
+El proyecto tiene 58 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+
+```bat
+python manage.py test
+```
+
+### Base de datos siempre activa
+
+Supabase pausa los proyectos gratuitos tras 7 días sin actividad. Un flujo de GitHub Actions (`.github/workflows/keep-alive.yml`) llama a `/salud/` los lunes y los jueves. Esa ruta hace una consulta a la base de datos y la mantiene activa.
+
+## Despliegue
+
+La aplicación está desplegada en Render. Cada cambio que entra a `main` se publica solo. La configuración está en `render.yaml`. Las claves y la dirección de la base de datos se guardan en Render, no en este repositorio.
+
+Las fotos de los productos se guardan en Supabase Storage. La guía está en [`GUIA_IMAGENES_SUPABASE.md`](GUIA_IMAGENES_SUPABASE.md).
+
+## Próximos pasos
+
+- HU08: pantalla de cocina con los pedidos aprobados.
+- HU02: comanda digital automática.
+- HU03 y HU07: pago en línea con Wompi.
+- Estados "En camino" y "Entregado" desde el panel.
+- Fotos de todos los productos del menú.
