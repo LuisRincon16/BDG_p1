@@ -167,24 +167,11 @@ python manage.py test
 
 Supabase pausa los proyectos gratuitos tras 7 días sin actividad. Un flujo de GitHub Actions (`.github/workflows/keep-alive.yml`) llama a `/salud/` los lunes y los jueves. Esa ruta hace una consulta a la base de datos y la mantiene activa.
 
-## Ejecutar en Windows
+## Despliegue
 
-Abre una terminal en esta carpeta y ejecuta:
+La aplicación está desplegada en Render. Cada cambio que entra a `main` se publica solo. La configuración está en `render.yaml`. Las claves y la dirección de la base de datos se guardan en Render, no en este repositorio.
 
-```bat
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r requirements.txt
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
-```
-
-Después abre `http://127.0.0.1:8000/`. Django pide el correo y la contraseña del administrador en la terminal. Para crear cuentas de cajero o de cocina, entra a `/admin/` y asígnales el grupo correspondiente.
-
-La configuración de despliegue está en `render.yaml`. Las claves y la dirección de la base de datos se agregan en Render; no se guardan en este repositorio.
-
-Las imágenes de los productos se guardan en Supabase Storage cuando el proyecto corre en Render. Para configurarlo y subir las fotos que ya existen, sigue [`GUIA_IMAGENES_SUPABASE.md`](GUIA_IMAGENES_SUPABASE.md).
+Las fotos de los productos se guardan en Supabase Storage. La guía está en [`GUIA_IMAGENES_SUPABASE.md`](GUIA_IMAGENES_SUPABASE.md).
 
 ## Próximos pasos
 
