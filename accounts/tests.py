@@ -119,3 +119,10 @@ class LoginTests(TestCase):
         response = self.login("Clave2026segura")
         self.assertContains(response, "demasiados intentos")
         self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class HealthCheckTests(TestCase):
+    def test_health_endpoint_queries_the_database(self):
+        response = self.client.get("/salud/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
