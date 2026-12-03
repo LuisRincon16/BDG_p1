@@ -73,6 +73,7 @@ class Order(models.Model):
     class Status(models.TextChoices):
         RECEIVED = "recibido", "Recibido"
         PREPARING = "en_preparacion", "En preparación"
+        READY = "listo_para_despacho", "Listo para despacho"
         ON_THE_WAY = "en_camino", "En camino"
         DELIVERED = "entregado", "Entregado"
 
@@ -96,8 +97,11 @@ class Order(models.Model):
     )
     contact_phone = models.CharField("celular de contacto", max_length=24)
     delivery_address = models.CharField("dirección de entrega", max_length=240)
+    notes = models.TextField("especificaciones del cliente", blank=True)
     total = models.DecimalField("total", max_digits=12, decimal_places=2)
     created_at = models.DateTimeField("creado", auto_now_add=True)
+    confirmed_at = models.DateTimeField("confirmado por el cajero", null=True, blank=True)
+    ready_at = models.DateTimeField("listo para despacho", null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -106,6 +110,10 @@ class Order(models.Model):
 
     def __str__(self):
         return f"Pedido #{self.pk}"
+
+    @property
+    def arrived_at(self):
+        return self.confirmed_at or self.created_at
 
 
 class OrderItem(models.Model):
@@ -124,6 +132,7 @@ class OrderItem(models.Model):
         verbose_name="producto",
     )
     product_name = models.CharField("nombre del producto", max_length=120)
+    notes = models.CharField("especificaciones", max_length=120, blank=True)
     unit_price = models.DecimalField("precio unitario", max_digits=10, decimal_places=2)
     quantity = models.PositiveSmallIntegerField("cantidad")
 

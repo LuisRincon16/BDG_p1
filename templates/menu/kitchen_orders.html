@@ -1,0 +1,52 @@
+{% extends "panel_base.html" %}
+
+{% block title %}Pedidos · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Cocina</span>
+        <h1>Pedidos</h1>
+    </div>
+</div>
+
+{% if not has_orders %}
+    <section class="panel-note-card" aria-label="Sin pedidos pendientes">
+        <h2>No hay pedidos pendientes</h2>
+        <p>Cuando el cajero confirme un pedido, aparecerá aquí en el orden en que llegó a la cocina.</p>
+    </section>
+{% else %}
+    <section class="panel-orders-section" aria-labelledby="pending-orders-title">
+        <h2 id="pending-orders-title">Pedidos pendientes <span class="panel-count">{{ pending_orders|length }}</span></h2>
+        <div class="panel-table-card">
+            <table class="panel-table panel-orders-table">
+                <thead>
+                    <tr>
+                        <th class="panel-col-order" scope="col">Pedido</th>
+                        <th class="panel-col-time" scope="col">Hora de llegada</th>
+                        <th class="panel-col-client" scope="col">Cliente</th>
+                        <th class="panel-col-products" scope="col">Productos</th>
+                        <th class="panel-col-action" scope="col"><span class="visually-hidden">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in pending_orders %}
+                        <tr>
+                            <td><strong>#{{ order.pk }}</strong></td>
+                            <td class="panel-muted-cell">{{ order.arrived_at|date:"j M, g:i a" }}</td>
+                            <td>{{ order.customer.get_full_name|default:order.customer.email }}</td>
+                            <td>{{ order.units }}</td>
+                            <td class="panel-actions-cell">
+                                <a class="panel-button panel-button-primary panel-button-small" href="{% url 'menu:panel_order' order.pk %}">Ver pedido</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <script>
+        setTimeout(function () { if (!document.hidden) { location.reload(); } }, 30000);
+    </script>
+{% endif %}
+{% endblock %}

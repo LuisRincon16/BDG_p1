@@ -5,13 +5,15 @@
 
 {% block header %}
 <header class="panel-header">
-    <a class="panel-brand" href="{% url 'menu:manage' %}">
+    <a class="panel-brand" href="{% if can_manage_menu %}{% url 'menu:manage' %}{% else %}{% url 'menu:orders' %}{% endif %}">
         <img class="panel-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="48" height="48">
         <span class="panel-brand-name">Panel del restaurante</span>
     </a>
     <nav class="panel-nav" aria-label="Navegación del panel">
         <a href="{% url 'menu:orders' %}"{% if panel_section == 'orders' %} class="is-active" aria-current="page"{% endif %}>Pedidos</a>
-        <a href="{% url 'menu:manage' %}"{% if panel_section == 'manage' %} class="is-active" aria-current="page"{% endif %}>Gestión del menú</a>
+        {% if can_manage_menu %}
+            <a href="{% url 'menu:manage' %}"{% if panel_section == 'manage' %} class="is-active" aria-current="page"{% endif %}>Gestión del menú</a>
+        {% endif %}
         <a class="panel-profile" href="{% url 'accounts:dashboard' %}">Mi perfil</a>
         <a class="panel-button panel-button-primary panel-back-menu" href="{% url 'home' %}">← Ver menú</a>
     </nav>
