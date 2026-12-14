@@ -5,14 +5,18 @@
 
 {% block header %}
 <header class="panel-header">
-    <a class="panel-brand" href="{% if can_manage_menu %}{% url 'menu:manage' %}{% else %}{% url 'menu:orders' %}{% endif %}">
+    <a class="panel-brand" href="{% if can_deliver_orders and not can_manage_menu and not can_prepare_orders %}{% url 'menu:driver_orders' %}{% elif can_manage_menu %}{% url 'menu:manage' %}{% else %}{% url 'menu:orders' %}{% endif %}">
         <img class="panel-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="48" height="48">
         <span class="panel-brand-name">Panel del restaurante</span>
     </a>
     <nav class="panel-nav" aria-label="Navegación del panel">
-        <a href="{% url 'menu:orders' %}"{% if panel_section == 'orders' %} class="is-active" aria-current="page"{% endif %}>Pedidos</a>
-        {% if can_manage_menu %}
-            <a href="{% url 'menu:manage' %}"{% if panel_section == 'manage' %} class="is-active" aria-current="page"{% endif %}>Gestión del menú</a>
+        {% if can_deliver_orders and not can_manage_menu and not can_prepare_orders %}
+            <a class="header-with-badge{% if panel_section == 'deliveries' %} is-active{% endif %}" href="{% url 'menu:driver_orders' %}"{% if panel_section == 'deliveries' %} aria-current="page"{% endif %}>Mis entregas{% if panel_unread_total %}<span class="notification-badge" aria-hidden="true">{% if panel_unread_total > 9 %}9+{% else %}{{ panel_unread_total }}{% endif %}</span><span class="visually-hidden">{{ panel_unread_total }} novedades sin leer</span>{% endif %}</a>
+        {% else %}
+            <a class="header-with-badge{% if panel_section == 'orders' %} is-active{% endif %}" href="{% url 'menu:orders' %}"{% if panel_section == 'orders' %} aria-current="page"{% endif %}>Pedidos{% if panel_unread_total %}<span class="notification-badge" aria-hidden="true">{% if panel_unread_total > 9 %}9+{% else %}{{ panel_unread_total }}{% endif %}</span><span class="visually-hidden">{{ panel_unread_total }} novedades sin leer</span>{% endif %}</a>
+            {% if can_manage_menu %}
+                <a href="{% url 'menu:manage' %}"{% if panel_section == 'manage' %} class="is-active" aria-current="page"{% endif %}>Gestión del menú</a>
+            {% endif %}
         {% endif %}
         <a class="panel-profile" href="{% url 'accounts:dashboard' %}">Mi perfil</a>
         <a class="panel-button panel-button-primary panel-back-menu" href="{% url 'home' %}">← Ver menú</a>

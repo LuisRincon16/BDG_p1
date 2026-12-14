@@ -22,6 +22,9 @@
     {% elif role == "cocina" %}
         <p class="dashboard-copy">Tu cuenta de cocina está lista. Entra a Pedidos para ver los pedidos que confirmó el cajero y marcarlos cuando estén listos.</p>
         <a class="button button-primary dashboard-action" href="{% url 'menu:orders' %}">Ver pedidos</a>
+    {% elif role == "domiciliario" %}
+        <p class="dashboard-copy">Tu cuenta de domiciliario está lista. Inicia tu turno desde Mis entregas para recibir los pedidos que la cocina vaya marcando como listos.</p>
+        <a class="button button-primary dashboard-action" href="{% url 'menu:driver_orders' %}">Ver mis entregas</a>
     {% else %}
         <p class="dashboard-copy">Tu cuenta administradora está lista. Desde el panel puedes crear las cuentas del personal y asignar sus roles.</p>
         <a class="button button-primary dashboard-action" href="{% url 'admin:index' %}">Abrir administración</a>

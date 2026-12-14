@@ -6,10 +6,24 @@
 {% block content %}
 <div class="panel-heading">
     <div class="panel-heading-text">
-        <span class="panel-eyebrow">Hoy</span>
         <h1>Pedidos</h1>
     </div>
+    {% url 'menu:orders' as date_filter_action %}
+    {% include "menu/date_filter.html" with filter_action=date_filter_action %}
 </div>
+
+<nav class="panel-tabs" aria-label="Secciones de pedidos">
+    {% for tab in tabs %}
+        <a class="panel-tab{% if selected_tab.key == tab.key %} is-active{% endif %}" href="?seccion={{ tab.key }}&amp;desde={{ date_from|date:'Y-m-d' }}&amp;hasta={{ date_to|date:'Y-m-d' }}"{% if selected_tab.key == tab.key %} aria-current="page"{% endif %}>
+            <span>{{ tab.title }}</span>
+            <span class="panel-tab-count">{{ tab.count }}</span>
+            {% if tab.unread %}
+                <span class="notification-badge" aria-hidden="true">{% if tab.unread > 9 %}9+{% else %}{{ tab.unread }}{% endif %}</span>
+                <span class="visually-hidden">{{ tab.unread }} novedades sin leer</span>
+            {% endif %}
+        </a>
+    {% endfor %}
+</nav>
 
 {% if not has_orders %}
     <section class="panel-note-card" aria-label="Sin pedidos">
@@ -18,10 +32,68 @@
         <a class="panel-button panel-button-primary" href="{% url 'menu:manage' %}">Ir a gestión del menú</a>
     </section>
 {% else %}
-    {% for section in sections %}
-        {% if section.orders %}
-            <section class="panel-orders-section" aria-labelledby="orders-{{ section.status }}">
-                <h2 id="orders-{{ section.status }}">{{ section.title }} <span class="panel-count">{{ section.orders|length }}</span></h2>
+    <section class="panel-orders-section" aria-labelledby="orders-section-title">
+        <div class="panel-section-heading">
+            <h2 id="orders-section-title">{{ selected_tab.title }} <span class="panel-count">{{ selected_tab.count }}</span></h2>
+        </div>
+
+        {% if selected_tab.key == "pendientes" %}
+            <p class="panel-section-copy">Estos pedidos están listos, pero no había un domiciliario en turno o fueron liberados. Asígnalos manualmente.</p>
+        {% endif %}
+
+        {% if orders %}
+            {% if selected_tab.key == "pendientes" %}
+                <div class="panel-table-card">
+                    <table class="panel-table panel-orders-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Pedido</th>
+                                <th scope="col">Listo desde</th>
+                                <th scope="col">Cliente</th>
+                                <th scope="col">Productos</th>
+                                <th scope="col">Total</th>
+                                <th scope="col">Domiciliario</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in orders %}
+                                <tr>
+                                    <td><a href="{% url 'menu:panel_order' order.pk %}"><strong>#{{ order.pk }}</strong></a></td>
+                                    <td class="panel-muted-cell">{{ order.ready_at|default:order.created_at|date:"j M, g:i a" }}</td>
+                                    <td>
+                                        {{ order.customer.get_full_name|default:order.customer.email }}
+                                        {% with release=order.delivery_releases.all.0 %}
+                                            {% if release %}
+                                                <span class="driver-release-note">Liberado por {{ release.driver.get_full_name|default:release.driver.email }}: {{ release.reason }}</span>
+                                                {% if release.evidence %}<a class="driver-release-evidence" href="{{ release.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a>{% endif %}
+                                            {% endif %}
+                                        {% endwith %}
+                                    </td>
+                                    <td>{{ order.units }}</td>
+                                    <td>{{ order.total|pesos }}</td>
+                                    <td>
+                                        {% if drivers %}
+                                            <form class="panel-inline-form" method="post" action="{% url 'menu:order_assign' order.pk %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                                <select name="driver_id" required aria-label="Domiciliario para el pedido #{{ order.pk }}">
+                                                    <option value="">Elegir domiciliario</option>
+                                                    {% for option in drivers %}
+                                                        <option value="{{ option.user.pk }}">{{ option.user.get_full_name|default:option.user.email }} · {{ option.load }} activo{{ option.load|pluralize }}{% if option.en_turno %} · En turno{% else %} · Fuera de turno{% endif %}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <button class="panel-button panel-button-primary panel-button-small" type="submit">Asignar</button>
+                                            </form>
+                                        {% else %}
+                                            <span class="panel-muted-cell">No hay domiciliarios registrados.</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
                 <div class="panel-table-card">
                     <table class="panel-table">
                         <thead>
@@ -35,15 +107,20 @@
                             </tr>
                         </thead>
                         <tbody>
-                            {% for order in section.orders %}
+                            {% for order in orders %}
                                 <tr>
                                     <td><strong>#{{ order.pk }}</strong></td>
                                     <td class="panel-muted-cell">{{ order.created_at|date:"j M, g:i a" }}</td>
-                                    <td>{{ order.customer.get_full_name|default:order.customer.email }}</td>
+                                    <td>
+                                        {{ order.customer.get_full_name|default:order.customer.email }}
+                                        {% if order.delivery_person %}
+                                            <span class="panel-order-driver">Domiciliario: {{ order.delivery_person.get_full_name|default:order.delivery_person.email }}</span>
+                                        {% endif %}
+                                    </td>
                                     <td>{{ order.units }}</td>
                                     <td>{{ order.total|pesos }}</td>
                                     <td class="panel-actions-cell">
-                                        {% if section.status == "recibido" %}
+                                        {% if selected_tab.key == "nuevos" %}
                                             <a class="panel-button panel-button-primary panel-button-small" href="{% url 'menu:panel_order' order.pk %}">Revisar</a>
                                         {% else %}
                                             <a class="panel-button panel-button-outline panel-button-small" href="{% url 'menu:panel_order' order.pk %}">Ver</a>
@@ -54,11 +131,18 @@
                         </tbody>
                     </table>
                 </div>
-            </section>
+            {% endif %}
+        {% else %}
+            <p class="panel-empty-section">No hay pedidos en {{ selected_tab.title|lower }}.</p>
         {% endif %}
-    {% endfor %}
-    <script>
-        setTimeout(function () { if (!document.hidden) { location.reload(); } }, 30000);
-    </script>
+    </section>
 {% endif %}
+
+<script>
+    setTimeout(function () {
+        if (!document.hidden && !document.querySelector("[data-date-filter] input:focus")) {
+            location.reload();
+        }
+    }, 30000);
+</script>
 {% endblock %}

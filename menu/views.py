@@ -1,11 +1,13 @@
 from functools import wraps
 from itertools import groupby
+from urllib.parse import quote
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Prefetch, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Coalesce
 from django.http import Http404
@@ -15,10 +17,25 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
+from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, DRIVER_GROUP, KITCHEN_GROUP
+from accounts.models import DeliveryProfile
 
+from .dates import selected_date_range
+from .dispatch import assign_order, drivers_queryset
 from .forms import CategoryForm, CheckoutForm, ProductForm
-from .models import Category, Order, OrderItem, Product
+from .models import Category, DeliveryRelease, Order, OrderItem, Product
+from .notifications import (
+    CASHIER_SECTIONS,
+    DRIVER_SECTIONS,
+    cashier_section_orders,
+    cashier_tabs,
+    driver_section_orders,
+    driver_tabs,
+    mark_section_seen,
+)
+
+
+User = get_user_model()
 
 
 MAX_QUANTITY = 10
@@ -91,6 +108,24 @@ def kitchen_required(view_func):
     return wrapped
 
 
+def _can_deliver_orders(user):
+    """Solo los domiciliarios y los administradores ven las entregas."""
+    return user.is_authenticated and (
+        user.is_superuser or user.groups.filter(name=DRIVER_GROUP).exists()
+    )
+
+
+def driver_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not _can_deliver_orders(request.user):
+            raise PermissionDenied("Solo las cuentas de domiciliario pueden ver sus entregas.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
 def client_required(view_func):
     @login_required
     @wraps(view_func)
@@ -111,6 +146,26 @@ def panel_required(view_func):
         return view_func(request, *args, **kwargs)
 
     return wrapped
+
+
+def _selected_section(request, definitions):
+    keys = [section["key"] for section in definitions]
+    selected = request.GET.get("seccion", "")
+    return selected if selected in keys else keys[0]
+
+
+def _driver_options():
+    options = []
+    for driver in drivers_queryset().order_by("first_name", "last_name", "email"):
+        profile = getattr(driver, "delivery_profile", None)
+        options.append(
+            {
+                "user": driver,
+                "en_turno": bool(profile and profile.en_turno),
+                "load": driver.active_deliveries,
+            }
+        )
+    return options
 
 
 def _catalog_products(request, categories):
@@ -448,12 +503,6 @@ def order_detail(request, order_id):
     return render(request, "menu/order_detail.html", {"order": order})
 
 
-ORDER_SECTIONS = (
-    (Order.Status.RECEIVED, "Nuevos"),
-    (Order.Status.PREPARING, "En preparación"),
-    (Order.Status.ON_THE_WAY, "En camino"),
-    (Order.Status.DELIVERED, "Entregados"),
-)
 DELIVERED_ORDERS_SHOWN = 20
 
 
@@ -463,28 +512,51 @@ def orders(request):
     if not _can_authorize_orders(request.user):
         return _kitchen_orders(request)
 
-    base = Order.objects.select_related("customer").annotate(units=Sum("items__quantity"))
-    sections = []
-    for status, title in ORDER_SECTIONS:
-        queryset = base.filter(status=status)
-        if status == Order.Status.DELIVERED:
-            queryset = queryset.order_by("-created_at")[:DELIVERED_ORDERS_SHOWN]
-        else:
-            queryset = queryset.order_by("created_at")
-        sections.append({"status": status, "title": title, "orders": list(queryset)})
+    selected_key = _selected_section(request, CASHIER_SECTIONS)
+    mark_section_seen(request.user, selected_key)
+    date_from, date_to = selected_date_range(request)
+
+    base = (
+        Order.objects.select_related("customer", "delivery_person")
+        .filter(created_at__date__gte=date_from, created_at__date__lte=date_to)
+        .annotate(units=Sum("items__quantity"))
+    )
+    tabs = cashier_tabs(request.user, base)
+    selected_tab = next(tab for tab in tabs if tab["key"] == selected_key)
+
+    queryset = cashier_section_orders(selected_key, base)
+    if selected_key == "pendientes":
+        queryset = queryset.prefetch_related(
+            Prefetch(
+                "delivery_releases",
+                queryset=DeliveryRelease.objects.select_related("driver"),
+            )
+        ).order_by(Coalesce("ready_at", "created_at"), "pk")
+    elif selected_key == "finalizados":
+        queryset = queryset.order_by("-created_at")[:DELIVERED_ORDERS_SHOWN]
+    else:
+        queryset = queryset.order_by("created_at")
 
     return render(
         request,
         "menu/orders.html",
         {
             "panel_section": "orders",
-            "sections": sections,
-            "has_orders": any(section["orders"] for section in sections),
+            "tabs": tabs,
+            "selected_tab": selected_tab,
+            "orders": list(queryset),
+            "drivers": _driver_options() if selected_key == "pendientes" else [],
+            "has_orders": any(tab["count"] for tab in tabs),
+            "is_pending_section": selected_key == "pendientes",
+            "date_from": date_from,
+            "date_to": date_to,
+            "today": timezone.localdate(),
         },
     )
 
 
 def _kitchen_orders(request):
+    mark_section_seen(request.user, "preparacion")
     pending = list(
         Order.objects.filter(status=Order.Status.PREPARING)
         .select_related("customer")
@@ -529,6 +601,12 @@ def panel_order(request, order_id):
             "can_prepare": can_prepare,
             "kitchen_view": can_prepare and not can_authorize,
             "confirm_ready": confirm_ready,
+            "drivers": _driver_options() if can_authorize else [],
+            "last_release": (
+                order.delivery_releases.select_related("driver").first()
+                if can_authorize
+                else None
+            ),
         },
     )
 
@@ -538,7 +616,9 @@ def panel_order(request, order_id):
 def order_approve(request, order_id):
     order = get_object_or_404(Order, pk=order_id)
     approved = Order.objects.filter(pk=order.pk, status=Order.Status.RECEIVED).update(
-        status=Order.Status.PREPARING, confirmed_at=timezone.now()
+        status=Order.Status.PREPARING,
+        confirmed_at=timezone.now(),
+        status_changed_at=timezone.now(),
     )
     if approved:
         messages.success(request, f"Aprobamos el pedido #{order.pk}. Ahora está en preparación.")
@@ -550,17 +630,243 @@ def order_approve(request, order_id):
 @kitchen_required
 @require_POST
 def order_ready(request, order_id):
-    order = get_object_or_404(Order, pk=order_id)
-    marked = Order.objects.filter(pk=order.pk, status=Order.Status.PREPARING).update(
-        status=Order.Status.READY, ready_at=timezone.now()
-    )
-    if marked:
+    with transaction.atomic():
+        order = (
+            Order.objects.select_for_update().filter(pk=order_id).first()
+        )
+        if order is None:
+            raise Http404
+        if order.status != Order.Status.PREPARING:
+            messages.error(request, "Este pedido ya no está pendiente en cocina.")
+            return redirect("menu:orders")
+
+        order.status = Order.Status.READY
+        order.ready_at = timezone.now()
+        order.status_changed_at = order.ready_at
+        order.save(update_fields=["status", "ready_at", "status_changed_at"])
+        driver = assign_order(order)
+
+    if driver is None:
         messages.success(
-            request, f"El pedido #{order.pk} quedó listo para despacho."
+            request,
+            f"El pedido #{order.pk} quedó listo. No hay domiciliarios en turno, "
+            "así que quedó pendiente para que el cajero lo asigne.",
         )
     else:
-        messages.error(request, "Este pedido ya no está pendiente en cocina.")
+        messages.success(
+            request,
+            f"El pedido #{order.pk} quedó listo y se asignó a "
+            f"{driver.get_full_name() or driver.email}.",
+        )
     return redirect("menu:orders")
+
+
+@cashier_required
+@require_POST
+def order_assign(request, order_id):
+    driver_id = request.POST.get("driver_id", "")
+    driver = None
+    if driver_id.isdigit():
+        driver = User.objects.filter(
+            groups__name=DRIVER_GROUP, is_active=True, pk=int(driver_id)
+        ).first()
+
+    if driver is None:
+        messages.error(request, "Elige un domiciliario registrado para asignar el pedido.")
+        return redirect(_safe_next(request, "menu:orders"))
+
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
+        if order.status != Order.Status.READY:
+            messages.error(request, "Solo se puede asignar un pedido listo para despacho.")
+        else:
+            assign_order(order, driver)
+            messages.success(
+                request,
+                f"Asignamos el pedido #{order.pk} a "
+                f"{driver.get_full_name() or driver.email}.",
+            )
+    return redirect(_safe_next(request, "menu:orders"))
+
+
+def _driver_profile(user):
+    profile, _ = DeliveryProfile.objects.get_or_create(user=user)
+    return profile
+
+
+@driver_required
+def driver_orders(request):
+    profile = _driver_profile(request.user)
+    selected_key = _selected_section(request, DRIVER_SECTIONS)
+    mark_section_seen(request.user, selected_key)
+    date_from, date_to = selected_date_range(request)
+
+    base = (
+        Order.objects.filter(
+            delivery_person=request.user,
+            created_at__date__gte=date_from,
+            created_at__date__lte=date_to,
+        )
+        .select_related("customer")
+        .annotate(units=Sum("items__quantity"))
+    )
+    tabs = driver_tabs(request.user, base)
+    selected_tab = next(tab for tab in tabs if tab["key"] == selected_key)
+
+    queryset = driver_section_orders(selected_key, request.user, base)
+    if selected_key == "driver_finalizados":
+        queryset = queryset.order_by("-created_at")[:DELIVERED_ORDERS_SHOWN]
+    else:
+        queryset = queryset.order_by("assigned_at", "pk")
+
+    return render(
+        request,
+        "menu/driver_orders.html",
+        {
+            "panel_section": "deliveries",
+            "profile": profile,
+            "tabs": tabs,
+            "selected_tab": selected_tab,
+            "orders": list(queryset),
+            "has_orders": any(tab["count"] for tab in tabs),
+            "date_from": date_from,
+            "date_to": date_to,
+            "today": timezone.localdate(),
+        },
+    )
+
+
+@driver_required
+@require_POST
+def driver_shift(request):
+    profile = _driver_profile(request.user)
+    action = request.POST.get("action", "")
+
+    if action == "start":
+        if not profile.en_turno:
+            profile.en_turno = True
+            profile.save(update_fields=["en_turno"])
+            messages.success(
+                request, "Iniciaste turno. Ya puedes recibir pedidos asignados."
+            )
+    elif action == "end":
+        active = Order.objects.filter(
+            delivery_person=request.user,
+            status__in=(Order.Status.READY, Order.Status.ON_THE_WAY),
+        ).exists()
+        if active:
+            messages.error(
+                request,
+                "Antes de terminar el turno entrega o libera los pedidos que tienes asignados.",
+            )
+        else:
+            profile.en_turno = False
+            profile.save(update_fields=["en_turno"])
+            messages.success(request, "Terminaste tu turno.")
+    return redirect("menu:driver_orders")
+
+
+@driver_required
+def driver_order(request, order_id):
+    order = get_object_or_404(
+        Order.objects.select_related("customer").prefetch_related("items__product"),
+        pk=order_id,
+        delivery_person=request.user,
+    )
+    maps_url = (
+        "https://www.google.com/maps/dir/?api=1&destination="
+        f"{quote(order.delivery_address)}"
+    )
+    return render(
+        request,
+        "menu/driver_order.html",
+        {
+            "panel_section": "deliveries",
+            "order": order,
+            "maps_url": maps_url,
+            "release_open": request.GET.get("liberar") == "1",
+        },
+    )
+
+
+@driver_required
+@require_POST
+def driver_pickup(request, order_id):
+    order = get_object_or_404(Order, pk=order_id, delivery_person=request.user)
+    updated = Order.objects.filter(
+        pk=order.pk, status=Order.Status.READY
+    ).update(status=Order.Status.ON_THE_WAY, status_changed_at=timezone.now())
+    if updated:
+        messages.success(
+            request, f"Recogiste el pedido #{order.pk}. Ahora está en camino."
+        )
+    else:
+        messages.error(request, "Este pedido ya no está pendiente de recogida.")
+    return redirect("menu:driver_order", order_id=order.pk)
+
+
+@driver_required
+@require_POST
+def driver_deliver(request, order_id):
+    order = get_object_or_404(Order, pk=order_id, delivery_person=request.user)
+    updated = Order.objects.filter(
+        pk=order.pk, status=Order.Status.ON_THE_WAY
+    ).update(status=Order.Status.DELIVERED, status_changed_at=timezone.now())
+    if updated:
+        messages.success(request, f"Entregaste el pedido #{order.pk}.")
+    else:
+        messages.error(request, "Marca primero el pedido como recogido.")
+    return redirect("menu:driver_orders")
+
+
+@driver_required
+@require_POST
+def driver_release(request, order_id):
+    order = get_object_or_404(Order, pk=order_id, delivery_person=request.user)
+    reason = request.POST.get("reason", "").strip()[:240]
+
+    if order.status not in (Order.Status.READY, Order.Status.ON_THE_WAY):
+        messages.error(request, "Este pedido ya no se puede liberar.")
+        return redirect("menu:driver_orders")
+
+    if not reason:
+        messages.error(request, "Escribe el motivo por el que liberas el pedido.")
+        return redirect(f"{reverse('menu:driver_order', args=[order.pk])}?liberar=1")
+
+    with transaction.atomic():
+        locked = get_object_or_404(
+            Order.objects.select_for_update(),
+            pk=order.pk,
+            delivery_person=request.user,
+        )
+        if locked.status not in (Order.Status.READY, Order.Status.ON_THE_WAY):
+            messages.error(request, "Este pedido ya no se puede liberar.")
+            return redirect("menu:driver_orders")
+
+        DeliveryRelease.objects.create(
+            order=locked,
+            driver=request.user,
+            reason=reason,
+            evidence=request.FILES.get("evidence"),
+        )
+        locked.status = Order.Status.READY
+        locked.delivery_person = None
+        locked.assigned_at = None
+        locked.status_changed_at = timezone.now()
+        locked.save(
+            update_fields=[
+                "status",
+                "delivery_person",
+                "assigned_at",
+                "status_changed_at",
+            ]
+        )
+
+    messages.success(
+        request,
+        f"Liberaste el pedido #{order.pk}. Volvió a la lista del cajero para asignarlo de nuevo.",
+    )
+    return redirect("menu:driver_orders")
 
 
 def _manage_context(request, form=None, product=None, modal=None, deleting=None):

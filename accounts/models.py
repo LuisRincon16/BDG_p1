@@ -83,3 +83,23 @@ class CustomerProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.get_full_name()} — {self.phone}"
+
+
+class DeliveryProfile(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="delivery_profile",
+        verbose_name="cuenta",
+    )
+    en_turno = models.BooleanField("en turno", default=False)
+    ultima_asignacion = models.DateTimeField(
+        "última asignación", null=True, blank=True
+    )
+
+    class Meta:
+        verbose_name = "perfil de domiciliario"
+        verbose_name_plural = "perfiles de domiciliarios"
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.email

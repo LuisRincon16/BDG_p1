@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Category, Order, OrderItem, Product
+from .models import Category, DeliveryRelease, Order, OrderItem, Product
 
 
 @admin.register(Category)
@@ -27,8 +27,24 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("id", "customer", "status", "payment_method", "total", "created_at")
-    list_filter = ("status", "payment_method")
-    search_fields = ("customer__email", "delivery_address")
-    readonly_fields = ("created_at",)
+    list_display = (
+        "id",
+        "customer",
+        "status",
+        "delivery_person",
+        "payment_method",
+        "total",
+        "created_at",
+    )
+    list_filter = ("status", "payment_method", "delivery_person")
+    search_fields = ("customer__email", "delivery_address", "delivery_person__email")
+    readonly_fields = ("created_at", "assigned_at")
     inlines = [OrderItemInline]
+
+
+@admin.register(DeliveryRelease)
+class DeliveryReleaseAdmin(admin.ModelAdmin):
+    list_display = ("order", "driver", "reason", "created_at")
+    list_filter = ("driver",)
+    search_fields = ("order__id", "driver__email", "reason")
+    readonly_fields = ("created_at",)

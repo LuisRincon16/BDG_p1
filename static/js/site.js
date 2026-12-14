@@ -97,3 +97,53 @@ if (comanda) {
         updateHint();
     }
 }
+
+const dateFilter = document.querySelector("[data-date-filter]");
+if (dateFilter) {
+    const from = dateFilter.querySelector('input[name="desde"]');
+    const to = dateFilter.querySelector('input[name="hasta"]');
+    const message = dateFilter.querySelector("[data-date-message]");
+    const today = from.max;
+    const lastValid = new Map([[from, from.value], [to, to.value]]);
+
+    const showMessage = (text) => {
+        if (!message) return;
+        message.textContent = text;
+        message.hidden = false;
+        document.body.classList.add("has-date-error");
+    };
+
+    const clearMessage = () => {
+        if (message) message.hidden = true;
+        document.body.classList.remove("has-date-error");
+    };
+
+    const submit = () => {
+        if (dateFilter.requestSubmit) dateFilter.requestSubmit();
+        else dateFilter.submit();
+    };
+
+    [from, to].forEach((input) => {
+        input.addEventListener("change", () => {
+            clearMessage();
+            if (!input.value) {
+                input.value = lastValid.get(input);
+                return;
+            }
+            if (input.value > today) {
+                input.value = lastValid.get(input);
+                showMessage("No puedes seleccionar una fecha posterior a hoy.");
+                return;
+            }
+            if (from.value > to.value) {
+                input.value = lastValid.get(input);
+                showMessage(input === from
+                    ? 'La fecha "Desde" no puede ser posterior a "Hasta".'
+                    : 'La fecha "Hasta" no puede ser anterior a "Desde".');
+                return;
+            }
+            lastValid.set(input, input.value);
+            submit();
+        });
+    });
+}
