@@ -1,0 +1,107 @@
+{% extends "panel_base.html" %}
+
+{% block title %}Mis entregas · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <h1>Mis entregas</h1>
+    </div>
+    <div class="panel-heading-actions">
+        <span class="panel-status{% if profile.en_turno %} panel-status-recibido{% endif %}">
+            {% if profile.en_turno %}En turno{% else %}Fuera de turno{% endif %}
+        </span>
+        <form method="post" action="{% url 'menu:driver_shift' %}">
+            {% csrf_token %}
+            {% if profile.en_turno %}
+                <button class="panel-button panel-button-outline" type="submit" name="action" value="end">Terminar turno</button>
+            {% else %}
+                <button class="panel-button panel-button-primary" type="submit" name="action" value="start">Iniciar turno</button>
+            {% endif %}
+        </form>
+        {% url 'menu:driver_orders' as date_filter_action %}
+        {% include "menu/date_filter.html" with filter_action=date_filter_action %}
+    </div>
+</div>
+
+{% include "menu/driver_location.html" %}
+
+{% if not profile.en_turno %}
+    <section class="panel-note-card" aria-label="Turno cerrado">
+        <h2>Tu turno está cerrado</h2>
+        <p>Inicia turno para que la cocina pueda asignarte pedidos automáticamente cuando estén listos. Mientras estés fuera de turno puedes terminar o liberar los pedidos que ya tengas asignados.</p>
+    </section>
+{% endif %}
+
+<nav class="panel-tabs" aria-label="Secciones de mis entregas">
+    {% for tab in tabs %}
+        <a class="panel-tab{% if selected_tab.key == tab.key %} is-active{% endif %}" href="?seccion={{ tab.key }}&amp;desde={{ date_from|date:'Y-m-d' }}&amp;hasta={{ date_to|date:'Y-m-d' }}"{% if selected_tab.key == tab.key %} aria-current="page"{% endif %}>
+            <span>{{ tab.title }}</span>
+            <span class="panel-tab-count">{{ tab.count }}</span>
+            {% if tab.unread %}
+                <span class="notification-badge" aria-hidden="true">{% if tab.unread > 9 %}9+{% else %}{{ tab.unread }}{% endif %}</span>
+                <span class="visually-hidden">{{ tab.unread }} novedades sin leer</span>
+            {% endif %}
+        </a>
+    {% endfor %}
+</nav>
+
+<section class="panel-orders-section" aria-labelledby="driver-section-title">
+    <div class="panel-section-heading">
+        <h2 id="driver-section-title">{{ selected_tab.title }} <span class="panel-count">{{ selected_tab.count }}</span></h2>
+    </div>
+
+    {% if orders %}
+        <div class="driver-orders-grid">
+            {% for order in orders %}
+                <article class="driver-order-card">
+                    <div class="driver-order-head">
+                        <div>
+                            <span class="panel-eyebrow">Pedido</span>
+                            <strong class="driver-order-number">#{{ order.pk }}</strong>
+                        </div>
+                        {% if order.status == "en_camino" %}
+                            <span class="panel-status panel-status-en_camino panel-status-small">En camino</span>
+                        {% elif order.status == "entregado" %}
+                            <span class="panel-status panel-status-entregado panel-status-small">Entregado</span>
+                        {% else %}
+                            <span class="panel-status panel-status-listo_para_despacho panel-status-small">Asignado</span>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <h3 class="driver-order-name">{{ order.customer.get_full_name|default:order.customer.email }}</h3>
+                        <p class="driver-order-address">{{ order.delivery_address }}</p>
+                    </div>
+                    <p class="driver-order-meta">
+                        {{ order.units }} producto{{ order.units|pluralize }}
+                        {% if order.status == "listo_para_despacho" %}
+                            · Listo desde {{ order.ready_at|default:order.created_at|date:"j M, g:i a" }}
+                        {% else %}
+                            · Asignado el {{ order.assigned_at|date:"j M, g:i a" }}
+                        {% endif %}
+                    </p>
+                    <div class="driver-order-foot">
+                        <a class="panel-button panel-button-primary panel-button-small" href="{% url 'menu:driver_order' order.pk %}">Ver detalles</a>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        {% if selected_tab.key == "driver_asignados" %}
+            <p class="panel-empty-section">No tienes pedidos asignados por recoger.</p>
+        {% elif selected_tab.key == "driver_en_camino" %}
+            <p class="panel-empty-section">No tienes pedidos en camino.</p>
+        {% else %}
+            <p class="panel-empty-section">Todavía no tienes entregas finalizadas.</p>
+        {% endif %}
+    {% endif %}
+</section>
+
+<script>
+    setTimeout(function () {
+        const dialog = document.querySelector("dialog[open]");
+        const editingDates = document.querySelector("[data-date-filter] input:focus");
+        if (!document.hidden && !dialog && !editingDates) { location.reload(); }
+    }, 30000);
+</script>
+{% endblock %}

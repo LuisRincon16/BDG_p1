@@ -1,0 +1,165 @@
+{% extends "panel_base.html" %}
+{% load pesos %}
+
+{% block title %}Pedido #{{ order.pk }} · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Entrega</span>
+        <h1>#{{ order.pk }}</h1>
+    </div>
+    <div class="panel-heading-actions">
+        <span class="panel-status{% if order.status == 'listo_para_despacho' %} panel-status-listo_para_despacho{% elif order.status == 'en_camino' %} panel-status-en_camino{% elif order.status == 'entregado' %} panel-status-entregado{% elif order.status == 'cancelado' %} panel-status-cancelado{% endif %}">
+            {% if order.status == "en_camino" %}En camino{% elif order.status == "entregado" %}Entregado{% elif order.status == "cancelado" %}Cancelado{% else %}Asignado{% endif %}
+        </span>
+        <a class="panel-button panel-button-outline" href="{% url 'menu:driver_orders' %}">← Volver a mis entregas</a>
+    </div>
+</div>
+
+{% include "menu/driver_location.html" %}
+
+<section class="panel-order-card panel-order-card-wide driver-detail" aria-label="Detalle de la entrega">
+    <div class="driver-detail-grid">
+        <section aria-labelledby="products-title">
+            <h2 class="driver-detail-title" id="products-title">Productos</h2>
+            <ul class="driver-product-list">
+                {% for item in order.items.all %}
+                    <li class="driver-product-item">
+                        <span class="driver-product-qty">{{ item.quantity }}×</span>
+                        <div class="driver-product-copy">
+                            <strong>{{ item.product_name }}</strong>
+                            {% if item.notes %}<span>{{ item.notes }}</span>{% endif %}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+            <div class="driver-total">
+                <span>Total a cobrar</span>
+                <strong>{{ order.total|pesos }}</strong>
+            </div>
+            <p class="driver-payment">{{ order.get_payment_method_display }}</p>
+        </section>
+
+        <aside class="driver-delivery-panel" aria-labelledby="delivery-title">
+            <h2 class="driver-detail-title" id="delivery-title">Datos de entrega</h2>
+            <dl class="panel-order-data driver-delivery-data">
+                <div>
+                    <dt>Cliente</dt>
+                    <dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd>
+                </div>
+                <div>
+                    <dt>Celular</dt>
+                    <dd><a href="tel:{{ order.contact_phone }}">{{ order.contact_phone }}</a></dd>
+                </div>
+                <div class="field-wide">
+                    <dt>Dirección</dt>
+                    <dd>{{ order.delivery_address }}</dd>
+                </div>
+                <div>
+                    <dt>Listo desde</dt>
+                    <dd>{{ order.ready_at|default:order.created_at|date:"j \d\e F, g:i a" }}</dd>
+                </div>
+                <div>
+                    <dt>Asignado</dt>
+                    <dd>{{ order.assigned_at|date:"j \d\e F, g:i a" }}</dd>
+                </div>
+            </dl>
+            {% if order.status != "entregado" and order.status != "cancelado" %}
+                <a class="panel-button panel-button-primary driver-map-link" href="{{ maps_url }}" target="_blank" rel="noopener">Ver ruta</a>
+            {% endif %}
+        </aside>
+    </div>
+
+    {% if order.status == "listo_para_despacho" %}
+        <div class="driver-actions">
+            <button class="panel-button panel-button-primary" type="button" data-open-dialog="#pickup-dialog">Marcar como recogido</button>
+            <button class="panel-button panel-button-danger" type="button" data-open-dialog="#release-dialog">Liberar pedido</button>
+        </div>
+    {% elif order.status == "en_camino" %}
+        <div class="driver-actions">
+            <button class="panel-button panel-button-primary" type="button" data-open-dialog="#deliver-dialog">Marcar como entregado</button>
+            <button class="panel-button panel-button-danger" type="button" data-open-dialog="#cancel-dialog">No entregado</button>
+            <button class="panel-button panel-button-danger" type="button" data-open-dialog="#release-dialog">Liberar pedido</button>
+        </div>
+    {% elif order.status == "cancelado" %}
+        <p class="panel-order-hint driver-delivered-hint">Este pedido fue cancelado porque no se pudo entregar.</p>
+    {% else %}
+        <p class="panel-order-hint driver-delivered-hint">Este pedido ya fue entregado.</p>
+    {% endif %}
+</section>
+
+{% if order.status == "listo_para_despacho" %}
+<dialog class="panel-modal panel-modal-small" id="pickup-dialog" aria-labelledby="pickup-title">
+    <span class="panel-eyebrow">Confirmar</span>
+    <h2 class="panel-modal-title" id="pickup-title">¿Ya recogiste el pedido?</h2>
+    <p class="panel-confirm-copy">Al confirmar, el pedido #{{ order.pk }} aparecerá en camino y podrás continuar con la entrega.</p>
+    <div class="panel-modal-actions">
+        <form method="dialog"><button class="panel-button panel-button-outline" type="submit">Volver</button></form>
+        <form method="post" action="{% url 'menu:driver_pickup' order.pk %}">
+            {% csrf_token %}
+            <button class="panel-button panel-button-primary" type="submit">Sí, marcar como recogido</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+
+{% if order.status == "en_camino" %}
+<dialog class="panel-modal panel-modal-small" id="deliver-dialog" aria-labelledby="deliver-title">
+    <span class="panel-eyebrow">Confirmar</span>
+    <h2 class="panel-modal-title" id="deliver-title">¿Entregaste el pedido?</h2>
+    <p class="panel-confirm-copy">Al confirmar, el pedido #{{ order.pk }} quedará como entregado y pasará a tus pedidos finalizados.</p>
+    <div class="panel-modal-actions">
+        <form method="dialog"><button class="panel-button panel-button-outline" type="submit">Volver</button></form>
+        <form method="post" action="{% url 'menu:driver_deliver' order.pk %}">
+            {% csrf_token %}
+            <button class="panel-button panel-button-primary" type="submit">Sí, marcar como entregado</button>
+        </form>
+    </div>
+</dialog>
+
+<dialog class="panel-modal panel-modal-small" id="cancel-dialog"{% if cancel_open %} data-modal data-close-url="{% url 'menu:driver_order' order.pk %}" open{% endif %} aria-labelledby="cancel-title">
+    <span class="panel-eyebrow">No entregado</span>
+    <h2 class="panel-modal-title" id="cancel-title">¿Cancelar este pedido?</h2>
+    <p class="panel-confirm-copy">El pedido #{{ order.pk }} se marcará como no entregado y pasará a la sección de pedidos cancelados del cajero, donde podrá reasignarlo.</p>
+    <form class="panel-form" method="post" action="{% url 'menu:driver_cancel' order.pk %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label class="panel-field">
+            Motivo
+            <textarea name="reason" rows="3" maxlength="240" required placeholder="Explica por qué no pudiste entregar el pedido."></textarea>
+        </label>
+        <label class="panel-field">
+            Evidencia (opcional)
+            <input name="evidence" type="file" accept="image/*">
+        </label>
+        <div class="panel-modal-actions">
+            <button class="panel-button panel-button-outline" type="button" data-close-dialog>Volver</button>
+            <button class="panel-button panel-button-danger-solid" type="submit">Cancelar pedido</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+
+{% if order.status == "listo_para_despacho" or order.status == "en_camino" %}
+<dialog class="panel-modal panel-modal-small" id="release-dialog"{% if release_open %} data-modal data-close-url="{% url 'menu:driver_order' order.pk %}" open{% endif %} aria-labelledby="release-title">
+    <span class="panel-eyebrow">Liberar pedido</span>
+    <h2 class="panel-modal-title" id="release-title">¿Devolver el pedido al cajero?</h2>
+    <p class="panel-confirm-copy">El pedido #{{ order.pk }} volverá a la lista de pendientes de despacho del cajero y dejará de aparecer en tus entregas.</p>
+    <form class="panel-form" method="post" action="{% url 'menu:driver_release' order.pk %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label class="panel-field">
+            Motivo
+            <textarea name="reason" rows="3" maxlength="240" required placeholder="Explica por qué no puedes entregar este pedido."></textarea>
+        </label>
+        <label class="panel-field">
+            Evidencia (opcional)
+            <input name="evidence" type="file" accept="image/*">
+        </label>
+        <div class="panel-modal-actions">
+            <button class="panel-button panel-button-outline" type="button" data-close-dialog>Cancelar</button>
+            <button class="panel-button panel-button-danger-solid" type="submit">Enviar y liberar pedido</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}

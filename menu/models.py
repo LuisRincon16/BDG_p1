@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Category(models.Model):
@@ -76,6 +77,7 @@ class Order(models.Model):
         READY = "listo_para_despacho", "Listo para despacho"
         ON_THE_WAY = "en_camino", "En camino"
         DELIVERED = "entregado", "Entregado"
+        CANCELLED = "cancelado", "Cancelado"
 
     class PaymentMethod(models.TextChoices):
         CASH = "efectivo", "Efectivo contra entrega"
@@ -118,6 +120,16 @@ class Order(models.Model):
     delivery_address = models.CharField("dirección de entrega", max_length=240)
     notes = models.TextField("especificaciones del cliente", blank=True)
     total = models.DecimalField("total", max_digits=12, decimal_places=2)
+    delivery_person = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deliveries",
+        verbose_name="domiciliario",
+    )
+    assigned_at = models.DateTimeField("asignado", null=True, blank=True)
+    status_changed_at = models.DateTimeField("último cambio de estado", default=timezone.now)
     created_at = models.DateTimeField("creado", auto_now_add=True)
     confirmed_at = models.DateTimeField("confirmado por el cajero", null=True, blank=True)
     ready_at = models.DateTimeField("listo para despacho", null=True, blank=True)
@@ -185,3 +197,83 @@ class OrderItem(models.Model):
     @property
     def subtotal(self):
         return self.unit_price * self.quantity
+
+
+class DeliveryRelease(models.Model):
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="delivery_releases",
+        verbose_name="pedido",
+    )
+    driver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="delivery_releases",
+        verbose_name="domiciliario",
+    )
+    reason = models.CharField("motivo", max_length=240)
+    evidence = models.ImageField(
+        "evidencia", upload_to="delivery-releases/", blank=True
+    )
+    created_at = models.DateTimeField("creado", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "liberación de pedido"
+        verbose_name_plural = "liberaciones de pedidos"
+
+    def __str__(self):
+        return f"Pedido #{self.order_id} liberado por {self.driver}"
+
+
+class DeliveryCancellation(models.Model):
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="delivery_cancellations",
+        verbose_name="pedido",
+    )
+    driver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="delivery_cancellations",
+        verbose_name="domiciliario",
+    )
+    reason = models.CharField("motivo", max_length=240)
+    evidence = models.ImageField(
+        "evidencia", upload_to="delivery-cancellations/", blank=True
+    )
+    created_at = models.DateTimeField("creado", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "cancelación de entrega"
+        verbose_name_plural = "cancelaciones de entrega"
+
+    def __str__(self):
+        return f"Pedido #{self.order_id} no entregado por {self.driver}"
+
+
+class OrderSectionRead(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="order_section_reads",
+        verbose_name="cuenta",
+    )
+    section = models.CharField("sección", max_length=32)
+    last_seen_at = models.DateTimeField("visto por última vez", default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "section"],
+                name="unique_order_section_read",
+            )
+        ]
+        verbose_name = "lectura de sección de pedidos"
+        verbose_name_plural = "lecturas de secciones de pedidos"
+
+    def __str__(self):
+        return f"{self.user} — {self.section}"

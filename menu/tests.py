@@ -8,10 +8,23 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, KITCHEN_GROUP
-from accounts.models import CustomerProfile
+from accounts.constants import (
+    CASHIER_GROUP,
+    CLIENT_GROUP,
+    DRIVER_GROUP,
+    KITCHEN_GROUP,
+)
+from accounts.models import CustomerProfile, DeliveryProfile
 
-from .models import Category, Order, OrderItem, Product
+from .models import (
+    Category,
+    DeliveryCancellation,
+    DeliveryRelease,
+    Order,
+    OrderItem,
+    OrderSectionRead,
+    Product,
+)
 
 
 User = get_user_model()
@@ -484,18 +497,119 @@ class OrderAuthorizationTests(TestCase):
         self.assertContains(response, "$30.000")
         self.assertContains(response, reverse("menu:panel_order", args=[order.pk]))
 
-    def test_panel_groups_orders_by_status_and_lists_oldest_new_order_first(self):
+    def test_panel_tabs_show_only_the_selected_section_in_order(self):
         first = self._order(name="Primero")
         second = self._order(name="Segundo")
         preparing = self._order(status=Order.Status.PREPARING)
         self.client.force_login(self.cashier)
+
         response = self.client.get(reverse("menu:orders"))
-        sections = {section["status"]: section["orders"] for section in response.context["sections"]}
-        self.assertEqual([o.pk for o in sections[Order.Status.RECEIVED]], [first.pk, second.pk])
-        self.assertEqual([o.pk for o in sections[Order.Status.PREPARING]], [preparing.pk])
-        self.assertEqual(sections[Order.Status.DELIVERED], [])
-        self.assertContains(response, "En preparación")
-        self.assertNotContains(response, "Entregados")
+        self.assertEqual(response.context["selected_tab"]["key"], "nuevos")
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [first.pk, second.pk]
+        )
+        self.assertNotContains(response, f"#{preparing.pk}")
+
+        preparing_response = self.client.get(
+            reverse("menu:orders"), {"seccion": "preparacion"}
+        )
+        self.assertEqual(
+            preparing_response.context["selected_tab"]["key"], "preparacion"
+        )
+        self.assertEqual(
+            [order.pk for order in preparing_response.context["orders"]], [preparing.pk]
+        )
+
+    def test_unread_dots_clear_only_after_opening_the_section(self):
+        first = self._order(name="Primero")
+        preparing = self._order(status=Order.Status.PREPARING)
+        self.client.force_login(self.cashier)
+
+        response = self.client.get(reverse("menu:orders"), {"seccion": "finalizados"})
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["nuevos"]["unread"], 1)
+        self.assertEqual(tabs["preparacion"]["unread"], 1)
+        self.assertFalse(OrderSectionRead.objects.filter(user=self.cashier, section="nuevos").exists())
+
+        response = self.client.get(reverse("menu:orders"))
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["nuevos"]["unread"], 0)
+        self.assertEqual(tabs["preparacion"]["unread"], 1)
+
+        response = self.client.get(reverse("menu:orders"), {"seccion": "preparacion"})
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["preparacion"]["unread"], 0)
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [preparing.pk]
+        )
+        self.assertNotIn(first.pk, [order.pk for order in response.context["orders"]])
+
+    def test_date_filter_limits_orders_and_section_counts(self):
+        today_order = self._order(name="Hoy")
+        old_order = self._order(name="Ayer")
+        yesterday = timezone.localdate() - timedelta(days=1)
+        Order.objects.filter(pk=old_order.pk).update(
+            created_at=timezone.now() - timedelta(days=1)
+        )
+        self.client.force_login(self.cashier)
+
+        response = self.client.get(reverse("menu:orders"))
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [today_order.pk]
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["nuevos"]["count"], 1)
+
+        response = self.client.get(
+            reverse("menu:orders"),
+            {
+                "seccion": "nuevos",
+                "desde": yesterday.isoformat(),
+                "hasta": yesterday.isoformat(),
+            },
+        )
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [old_order.pk]
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["nuevos"]["count"], 1)
+
+    def test_future_dates_and_inverted_ranges_are_normalized(self):
+        today = timezone.localdate()
+        tomorrow = today + timedelta(days=1)
+        order = self._order()
+        self.client.force_login(self.cashier)
+
+        response = self.client.get(
+            reverse("menu:orders"),
+            {"desde": tomorrow.isoformat(), "hasta": tomorrow.isoformat()},
+        )
+        self.assertEqual(response.context["date_from"], today)
+        self.assertEqual(response.context["date_to"], today)
+        self.assertEqual(
+            [item.pk for item in response.context["orders"]], [order.pk]
+        )
+
+        yesterday = today - timedelta(days=1)
+        response = self.client.get(
+            reverse("menu:orders"),
+            {"desde": today.isoformat(), "hasta": yesterday.isoformat()},
+        )
+        self.assertEqual(response.context["date_from"], yesterday)
+        self.assertEqual(response.context["date_to"], yesterday)
+
+    def test_tab_links_keep_the_selected_date_range(self):
+        self.client.force_login(self.cashier)
+        yesterday = timezone.localdate() - timedelta(days=1)
+
+        response = self.client.get(
+            reverse("menu:orders"),
+            {"desde": yesterday.isoformat(), "hasta": timezone.localdate().isoformat()},
+        )
+        self.assertContains(
+            response,
+            f"desde={yesterday.isoformat()}&amp;hasta={timezone.localdate().isoformat()}",
+        )
 
     def test_cashier_sees_the_full_order_with_its_status(self):
         order = self._order()
@@ -897,6 +1011,695 @@ class MenuLoadAndDeliveryTests(TestCase):
         self.client.post(reverse("menu:product_save"), {**data, "delivery_available": "on"})
         product.refresh_from_db()
         self.assertTrue(product.delivery_available)
+
+
+class DriverDispatchTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        cls.customer = User.objects.create_user(
+            email="cliente@test.local",
+            password="Clave12345!",
+            first_name="Ana",
+            last_name="Pérez",
+        )
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(
+            email="cajero@test.local", password="Clave12345!"
+        )
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+        cls.kitchen = User.objects.create_user(
+            email="cocina@test.local", password="Clave12345!"
+        )
+        cls.kitchen.groups.add(Group.objects.get(name=KITCHEN_GROUP))
+        cls.driver_one = cls._make_driver(
+            "domiciliario1@test.local", "Carlos", "Ruiz"
+        )
+        cls.driver_two = cls._make_driver(
+            "domiciliario2@test.local", "Laura", "Gómez"
+        )
+
+    @staticmethod
+    def _make_driver(email, first_name, last_name):
+        user = User.objects.create_user(
+            email=email,
+            password="Clave12345!",
+            first_name=first_name,
+            last_name=last_name,
+        )
+        user.groups.add(Group.objects.get(name=DRIVER_GROUP))
+        DeliveryProfile.objects.create(user=user, en_turno=True)
+        return user
+
+    def _order(self, status=Order.Status.PREPARING, driver=None, address="Calle 5 # 10-20, barrio Centro"):
+        order = Order.objects.create(
+            customer=self.customer,
+            status=status,
+            contact_phone="3133954463",
+            delivery_address=address,
+            total=30000,
+        )
+        OrderItem.objects.create(
+            order=order,
+            product_name="Hamburguesa mixta",
+            unit_price=15000,
+            quantity=2,
+        )
+        if driver is not None:
+            Order.objects.filter(pk=order.pk).update(
+                delivery_person=driver, assigned_at=timezone.now()
+            )
+            order.refresh_from_db()
+        return order
+
+    def _mark_ready(self, order):
+        self.client.force_login(self.kitchen)
+        return self.client.post(reverse("menu:order_ready", args=[order.pk]))
+
+    def test_ready_order_is_assigned_to_the_on_shift_driver_with_least_load(self):
+        self._order(status=Order.Status.READY, driver=self.driver_one)
+        order = self._order()
+
+        self._mark_ready(order)
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertEqual(order.delivery_person, self.driver_two)
+        self.assertIsNotNone(order.assigned_at)
+
+    def test_tie_is_broken_by_the_oldest_last_assignment(self):
+        DeliveryProfile.objects.filter(user=self.driver_one).update(
+            ultima_asignacion=timezone.now() - timedelta(hours=2)
+        )
+        DeliveryProfile.objects.filter(user=self.driver_two).update(
+            ultima_asignacion=timezone.now() - timedelta(minutes=5)
+        )
+        order = self._order()
+
+        self._mark_ready(order)
+
+        order.refresh_from_db()
+        self.assertEqual(order.delivery_person, self.driver_one)
+
+    def test_without_drivers_on_shift_the_order_waits_for_the_cashier(self):
+        DeliveryProfile.objects.update(en_turno=False)
+        order = self._order()
+
+        self._mark_ready(order)
+
+        order.refresh_from_db()
+        self.assertIsNone(order.delivery_person)
+
+        self.client.force_login(self.cashier)
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "pendientes"})
+        self.assertContains(listing, "Pendientes de despacho")
+        self.assertContains(listing, reverse("menu:order_assign", args=[order.pk]))
+        self.assertContains(listing, "Fuera de turno")
+
+        response = self.client.post(
+            reverse("menu:order_assign", args=[order.pk]),
+            {"driver_id": str(self.driver_one.pk), "next": reverse("menu:orders")},
+            follow=True,
+        )
+        self.assertContains(response, "Asignamos el pedido")
+        order.refresh_from_db()
+        self.assertEqual(order.delivery_person, self.driver_one)
+
+    def test_starting_a_shift_does_not_assign_orders_already_waiting(self):
+        DeliveryProfile.objects.update(en_turno=False)
+        order = self._order(status=Order.Status.READY)
+
+        self.client.force_login(self.driver_one)
+        self.client.post(reverse("menu:driver_shift"), {"action": "start"})
+
+        order.refresh_from_db()
+        self.assertIsNone(order.delivery_person)
+        self.assertTrue(
+            DeliveryProfile.objects.get(user=self.driver_one).en_turno
+        )
+
+    def test_driver_tabs_only_show_the_selected_section(self):
+        assigned = self._order(status=Order.Status.READY, driver=self.driver_one)
+        on_the_way = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+
+        self.client.force_login(self.driver_one)
+        response = self.client.get(reverse("menu:driver_orders"))
+        self.assertEqual(response.context["selected_tab"]["key"], "driver_asignados")
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [assigned.pk]
+        )
+        self.assertNotContains(response, f"#{on_the_way.pk}")
+
+        response = self.client.get(
+            reverse("menu:driver_orders"), {"seccion": "driver_en_camino"}
+        )
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [on_the_way.pk]
+        )
+
+    def test_driver_unread_dot_clears_after_opening_the_section(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+
+        self.client.force_login(self.driver_one)
+        response = self.client.get(reverse("menu:driver_orders"))
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["driver_asignados"]["unread"], 0)
+
+        self.client.post(reverse("menu:driver_pickup", args=[order.pk]))
+        response = self.client.get(
+            reverse("menu:driver_orders"), {"seccion": "driver_asignados"}
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["driver_en_camino"]["unread"], 1)
+
+        response = self.client.get(
+            reverse("menu:driver_orders"), {"seccion": "driver_en_camino"}
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["driver_en_camino"]["unread"], 0)
+
+    def test_driver_date_filter_limits_orders_and_counts(self):
+        today_order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        old_order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        yesterday = timezone.localdate() - timedelta(days=1)
+        Order.objects.filter(pk=old_order.pk).update(
+            created_at=timezone.now() - timedelta(days=1)
+        )
+
+        self.client.force_login(self.driver_one)
+        response = self.client.get(reverse("menu:driver_orders"))
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [today_order.pk]
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["driver_asignados"]["count"], 1)
+
+        response = self.client.get(
+            reverse("menu:driver_orders"),
+            {"desde": yesterday.isoformat(), "hasta": yesterday.isoformat()},
+        )
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [old_order.pk]
+        )
+
+    def test_driver_only_sees_their_own_orders(self):
+        own = self._order(status=Order.Status.READY, driver=self.driver_one)
+        other = self._order(status=Order.Status.READY, driver=self.driver_two)
+
+        self.client.force_login(self.driver_one)
+        listing = self.client.get(reverse("menu:driver_orders"))
+        self.assertContains(listing, f"#{own.pk}")
+        self.assertNotContains(listing, f"#{other.pk}")
+        self.assertContains(listing, "Mis entregas")
+        self.assertEqual(
+            self.client.get(reverse("menu:driver_order", args=[other.pk])).status_code,
+            404,
+        )
+
+    def test_driver_panel_is_private_to_drivers(self):
+        self.client.force_login(self.cashier)
+        self.assertEqual(
+            self.client.get(reverse("menu:driver_orders")).status_code, 403
+        )
+        self.client.force_login(self.customer)
+        self.assertEqual(
+            self.client.get(reverse("menu:driver_orders")).status_code, 403
+        )
+        self.client.logout()
+        self.assertIn(
+            reverse("accounts:login"),
+            self.client.get(reverse("menu:driver_orders")).headers["Location"],
+        )
+
+    def test_driver_detail_shows_the_products_customer_and_google_maps_route(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+
+        self.client.force_login(self.driver_one)
+        response = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+
+        self.assertContains(response, "Hamburguesa mixta")
+        self.assertContains(response, "2×")
+        self.assertContains(response, "Ana Pérez")
+        self.assertContains(response, "Calle 5 # 10-20, barrio Centro")
+        self.assertContains(response, "Total a cobrar")
+        self.assertContains(response, "Marcar como recogido")
+        self.assertContains(
+            response,
+            "https://www.google.com/maps/dir/?api=1&amp;destination=Calle%205%20%23%2010-20%2C%20barrio%20Centro",
+        )
+
+    def test_driver_picks_up_and_delivers_the_order(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        self.client.post(reverse("menu:driver_pickup", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.ON_THE_WAY)
+
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertContains(detail, "En camino")
+        self.assertContains(detail, "Marcar como entregado")
+
+        self.client.post(reverse("menu:driver_deliver", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.DELIVERED)
+
+        self.client.force_login(self.customer)
+        summary = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(summary, "Entregado")
+
+    def test_releasing_an_order_returns_it_to_the_cashier_with_the_reason(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_release", args=[order.pk]),
+            {"reason": "Se me varó la moto."},
+        )
+        self.assertRedirects(response, reverse("menu:driver_orders"))
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertIsNone(order.delivery_person)
+        self.assertIsNone(order.assigned_at)
+        release = DeliveryRelease.objects.get(order=order)
+        self.assertEqual(release.driver, self.driver_one)
+        self.assertEqual(release.reason, "Se me varó la moto.")
+
+        self.assertEqual(
+            self.client.get(reverse("menu:driver_order", args=[order.pk])).status_code,
+            404,
+        )
+
+        self.client.force_login(self.cashier)
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "pendientes"})
+        self.assertContains(listing, "Pendientes de despacho")
+        self.assertContains(listing, "Se me varó la moto.")
+        self.assertContains(listing, "Liberado por Carlos Ruiz")
+
+    def test_releasing_requires_a_reason(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_release", args=[order.pk]), {"reason": "   "}
+        )
+
+        self.assertIn("?liberar=1", response.headers["Location"])
+        order.refresh_from_db()
+        self.assertEqual(order.delivery_person, self.driver_one)
+        self.assertFalse(DeliveryRelease.objects.exists())
+
+    def test_cancelling_an_order_moves_it_to_the_cashier_cancelled_section(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_cancel", args=[order.pk]),
+            {"reason": "El cliente no estaba en la dirección."},
+        )
+        self.assertRedirects(response, reverse("menu:driver_orders"))
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        cancellation = DeliveryCancellation.objects.get(order=order)
+        self.assertEqual(cancellation.driver, self.driver_one)
+        self.assertEqual(cancellation.reason, "El cliente no estaba en la dirección.")
+
+        self.client.force_login(self.cashier)
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "cancelados"})
+        self.assertContains(listing, "Pedidos cancelados")
+        self.assertContains(listing, "El cliente no estaba en la dirección.")
+        self.assertContains(listing, "Cancelado por Carlos Ruiz")
+        self.assertContains(listing, reverse("menu:order_assign", args=[order.pk]))
+
+    def test_cancelling_requires_a_reason(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_cancel", args=[order.pk]), {"reason": "   "}
+        )
+
+        self.assertIn("?cancelar=1", response.headers["Location"])
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.ON_THE_WAY)
+        self.assertFalse(DeliveryCancellation.objects.exists())
+
+    def test_cashier_can_reassign_a_cancelled_order(self):
+        order = self._order(status=Order.Status.CANCELLED, driver=self.driver_one)
+        DeliveryCancellation.objects.create(
+            order=order, driver=self.driver_one, reason="No se pudo entregar."
+        )
+        self.client.force_login(self.cashier)
+
+        response = self.client.post(
+            reverse("menu:order_assign", args=[order.pk]),
+            {
+                "driver_id": str(self.driver_two.pk),
+                "next": reverse("menu:orders"),
+            },
+        )
+        self.assertRedirects(response, reverse("menu:orders"))
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertEqual(order.delivery_person, self.driver_two)
+
+    def test_driver_actions_show_confirmation_dialogs(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertContains(detail, 'id="pickup-dialog"')
+        self.assertContains(detail, "Sí, marcar como recogido")
+        self.assertContains(detail, "Enviar y liberar pedido")
+
+        self.client.post(reverse("menu:driver_pickup", args=[order.pk]))
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertContains(detail, 'id="deliver-dialog"')
+        self.assertContains(detail, 'id="cancel-dialog"')
+        self.assertContains(detail, "Cancelar pedido")
+
+    def test_delivered_order_no_longer_shows_the_route_link(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+        self.client.post(reverse("menu:driver_deliver", args=[order.pk]))
+
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertNotContains(detail, "Ver ruta")
+        self.assertContains(detail, "ya fue entregado")
+
+    def test_driver_cannot_end_the_shift_with_active_orders(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        self.client.post(reverse("menu:driver_shift"), {"action": "end"})
+        profile = DeliveryProfile.objects.get(user=self.driver_one)
+        self.assertTrue(profile.en_turno)
+
+        Order.objects.filter(pk=order.pk).update(status=Order.Status.ON_THE_WAY)
+        self.client.post(reverse("menu:driver_deliver", args=[order.pk]))
+        self.client.post(reverse("menu:driver_shift"), {"action": "end"})
+        profile.refresh_from_db()
+        self.assertFalse(profile.en_turno)
+
+    def test_cashier_can_reassign_a_ready_order(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.cashier)
+
+        response = self.client.post(
+            reverse("menu:order_assign", args=[order.pk]),
+            {
+                "driver_id": str(self.driver_two.pk),
+                "next": reverse("menu:panel_order", args=[order.pk]),
+            },
+        )
+
+        self.assertRedirects(
+            response, reverse("menu:panel_order", args=[order.pk])
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.delivery_person, self.driver_two)
+
+    def test_cashier_cannot_assign_an_order_that_is_not_ready(self):
+        order = self._order(status=Order.Status.PREPARING)
+        self.client.force_login(self.cashier)
+
+        self.client.post(
+            reverse("menu:order_assign", args=[order.pk]),
+            {"driver_id": str(self.driver_one.pk)},
+        )
+
+        order.refresh_from_db()
+        self.assertIsNone(order.delivery_person)
+
+    def test_driver_dashboard_links_to_their_orders_and_logout_ends_the_shift(self):
+        DeliveryProfile.objects.filter(user=self.driver_one).update(
+            current_latitude="2.196000",
+            current_longitude="-75.627000",
+            location_updated_at=timezone.now(),
+        )
+        self.client.force_login(self.driver_one)
+
+        dashboard = self.client.get(reverse("accounts:dashboard"))
+        self.assertContains(dashboard, "Ver mis entregas")
+        self.assertContains(dashboard, reverse("menu:driver_orders"))
+
+        self.client.post(reverse("accounts:logout"))
+        profile = DeliveryProfile.objects.get(user=self.driver_one)
+        self.assertFalse(profile.en_turno)
+        self.assertIsNone(profile.current_latitude)
+        self.assertIsNone(profile.current_longitude)
+        self.assertIsNone(profile.location_updated_at)
+
+    def test_customer_orders_tabs_show_only_their_orders_by_section(self):
+        in_progress = self._order(
+            status=Order.Status.ON_THE_WAY, driver=self.driver_one
+        )
+        delivered = self._order(
+            status=Order.Status.DELIVERED, driver=self.driver_one
+        )
+        cancelled = self._order(
+            status=Order.Status.CANCELLED, driver=self.driver_one
+        )
+        other_customer = User.objects.create_user(
+            email="otro-cliente@test.local", password="Clave12345!"
+        )
+        other_customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        other_order = Order.objects.create(
+            customer=other_customer,
+            status=Order.Status.ON_THE_WAY,
+            contact_phone="3000000000",
+            delivery_address="Otra dirección",
+            total=10000,
+        )
+
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse("menu:customer_orders"))
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [in_progress.pk]
+        )
+        self.assertContains(response, "Mis pedidos")
+        self.assertContains(response, "Hamburguesa mixta")
+        self.assertContains(response, "Carlos Ruiz")
+        self.assertNotContains(response, f"#{delivered.pk}")
+        self.assertNotContains(response, f"#{cancelled.pk}")
+        self.assertNotContains(response, f"#{other_order.pk}")
+
+        response = self.client.get(
+            reverse("menu:customer_orders"), {"seccion": "cliente_finalizados"}
+        )
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [delivered.pk]
+        )
+
+        response = self.client.get(
+            reverse("menu:customer_orders"), {"seccion": "cliente_cancelados"}
+        )
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [cancelled.pk]
+        )
+
+    def test_customer_orders_filter_by_date_and_keep_the_range_in_tabs(self):
+        today_order = self._order(
+            status=Order.Status.ON_THE_WAY, driver=self.driver_one
+        )
+        yesterday = timezone.localdate() - timedelta(days=1)
+        old_order = self._order(status=Order.Status.DELIVERED, driver=self.driver_one)
+        Order.objects.filter(pk=old_order.pk).update(
+            created_at=timezone.now() - timedelta(days=1)
+        )
+        self.client.force_login(self.customer)
+
+        response = self.client.get(reverse("menu:customer_orders"))
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [today_order.pk]
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["cliente_en_curso"]["count"], 1)
+        self.assertEqual(tabs["cliente_finalizados"]["count"], 0)
+        self.assertContains(response, "data-date-filter")
+        self.assertNotContains(response, "Volver al menú")
+
+        response = self.client.get(
+            reverse("menu:customer_orders"),
+            {
+                "seccion": "cliente_finalizados",
+                "desde": yesterday.isoformat(),
+                "hasta": yesterday.isoformat(),
+            },
+        )
+        self.assertEqual(
+            [order.pk for order in response.context["orders"]], [old_order.pk]
+        )
+        self.assertEqual(response.context["date_from"], yesterday)
+        self.assertEqual(response.context["date_to"], yesterday)
+        self.assertContains(
+            response,
+            f"desde={yesterday.isoformat()}&amp;hasta={yesterday.isoformat()}",
+        )
+
+    def test_customer_orders_page_is_private_to_clients(self):
+        self.client.force_login(self.driver_one)
+        self.assertEqual(
+            self.client.get(reverse("menu:customer_orders")).status_code, 403
+        )
+        self.client.force_login(self.cashier)
+        self.assertEqual(
+            self.client.get(reverse("menu:customer_orders")).status_code, 403
+        )
+
+    def test_customer_header_links_to_their_orders(self):
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Mis pedidos")
+        self.assertContains(response, reverse("menu:customer_orders"))
+
+    def test_customer_tabs_track_unread_changes(self):
+        order = self._order(status=Order.Status.DELIVERED, driver=self.driver_one)
+        self.client.force_login(self.customer)
+
+        response = self.client.get(
+            reverse("menu:customer_orders"), {"seccion": "cliente_en_curso"}
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["cliente_finalizados"]["unread"], 1)
+
+        response = self.client.get(
+            reverse("menu:customer_orders"), {"seccion": "cliente_finalizados"}
+        )
+        tabs = {tab["key"]: tab for tab in response.context["tabs"]}
+        self.assertEqual(tabs["cliente_finalizados"]["unread"], 0)
+        self.assertEqual(order.pk, response.context["orders"][0].pk)
+
+    def test_customer_header_badge_clears_after_reading_the_section(self):
+        self._order(status=Order.Status.DELIVERED, driver=self.driver_one)
+        self.client.force_login(self.customer)
+
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "1 novedades sin leer")
+
+        self.client.get(
+            reverse("menu:customer_orders"), {"seccion": "cliente_finalizados"}
+        )
+        response = self.client.get(reverse("home"))
+        self.assertNotContains(response, "novedades sin leer")
+
+    def test_customer_orders_page_exposes_map_config_and_fallback_link(self):
+        self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.customer)
+
+        response = self.client.get(reverse("menu:customer_orders"))
+        self.assertEqual(
+            response["Referrer-Policy"], "strict-origin-when-cross-origin"
+        )
+        self.assertContains(response, "data-map-style")
+        self.assertContains(response, "data-map-attribution")
+        self.assertContains(response, "Abrir ubicación en Google Maps")
+        self.assertTrue(
+            response.context["map_config"]["style_url"].startswith("https://")
+        )
+        self.assertIn(
+            "OpenStreetMap", response.context["map_config"]["attribution"]
+        )
+
+    def test_tracking_returns_the_driver_location_only_while_the_order_is_active(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        profile = DeliveryProfile.objects.get(user=self.driver_one)
+        profile.current_latitude = "2.196000"
+        profile.current_longitude = "-75.627000"
+        profile.location_updated_at = timezone.now()
+        profile.save()
+
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse("menu:order_tracking", args=[order.pk]))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["tracking"])
+        self.assertEqual(data["driver"]["name"], "Carlos Ruiz")
+        self.assertAlmostEqual(data["location"]["latitude"], 2.196)
+
+        Order.objects.filter(pk=order.pk).update(status=Order.Status.DELIVERED)
+        order.refresh_from_db()
+        data = self.client.get(
+            reverse("menu:order_tracking", args=[order.pk])
+        ).json()
+        self.assertFalse(data["active"])
+        self.assertFalse(data["tracking"])
+        self.assertIsNone(data["location"])
+
+    def test_tracking_hides_stale_locations_and_foreign_orders(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        profile = DeliveryProfile.objects.get(user=self.driver_one)
+        profile.current_latitude = "2.196000"
+        profile.current_longitude = "-75.627000"
+        profile.location_updated_at = timezone.now() - timedelta(minutes=5)
+        profile.save()
+
+        self.client.force_login(self.customer)
+        data = self.client.get(
+            reverse("menu:order_tracking", args=[order.pk])
+        ).json()
+        self.assertFalse(data["tracking"])
+
+        other_customer = User.objects.create_user(
+            email="ajeno@test.local", password="Clave12345!"
+        )
+        other_customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        self.client.force_login(other_customer)
+        response = self.client.get(reverse("menu:order_tracking", args=[order.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_driver_can_share_and_stop_sharing_their_location(self):
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_location"),
+            {"latitude": "2.196000", "longitude": "-75.627000"},
+        )
+        self.assertEqual(response.status_code, 200)
+        profile = DeliveryProfile.objects.get(user=self.driver_one)
+        self.assertAlmostEqual(float(profile.current_latitude), 2.196)
+        self.assertIsNotNone(profile.location_updated_at)
+
+        response = self.client.post(
+            reverse("menu:driver_shift"), {"action": "end"}
+        )
+        self.assertRedirects(response, reverse("menu:driver_orders"))
+        profile.refresh_from_db()
+        self.assertFalse(profile.en_turno)
+        self.assertIsNone(profile.current_latitude)
+        self.assertIsNone(profile.current_longitude)
+        self.assertIsNone(profile.location_updated_at)
+
+    def test_driver_location_rejects_invalid_data_and_non_drivers(self):
+        self.client.force_login(self.driver_one)
+        response = self.client.post(
+            reverse("menu:driver_location"),
+            {"latitude": "200", "longitude": "-75.627000"},
+        )
+        self.assertEqual(response.status_code, 400)
+
+        self.client.force_login(self.cashier)
+        response = self.client.post(
+            reverse("menu:driver_location"),
+            {"latitude": "2.196000", "longitude": "-75.627000"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_driver_location_requires_an_active_shift(self):
+        DeliveryProfile.objects.filter(user=self.driver_one).update(en_turno=False)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_location"),
+            {"latitude": "2.196000", "longitude": "-75.627000"},
+        )
+        self.assertEqual(response.status_code, 409)
+        profile = DeliveryProfile.objects.get(user=self.driver_one)
+        self.assertIsNone(profile.current_latitude)
+        self.assertIsNone(profile.location_updated_at)
 
 
 INIT_POINT = "https://www.mercadopago.com.co/checkout/v1/redirect?pref_id=123-abc"

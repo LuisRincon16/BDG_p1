@@ -145,7 +145,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 96 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 134 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 python manage.py test

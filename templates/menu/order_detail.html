@@ -62,6 +62,11 @@
             </button>
         </form>
     {% endif %}
-    <a class="button button-outline cart-submit" href="{% url 'home' %}">Volver al menú</a>
+    <div class="cart-actions">
+        {% if request.user == order.customer %}
+            <a class="button button-primary cart-submit" href="{% url 'menu:customer_orders' %}">Ver mis pedidos</a>
+        {% endif %}
+        <a class="button button-outline cart-submit" href="{% url 'home' %}">Volver al menú</a>
+    </div>
 </section>
 {% endblock %}

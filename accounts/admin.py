@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import CustomerProfile, User
+from .models import CustomerProfile, DeliveryProfile, User
 
 
 @admin.register(User)
@@ -42,3 +42,20 @@ class CustomUserAdmin(UserAdmin):
 class CustomerProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "phone", "delivery_address")
     search_fields = ("user__email", "user__first_name", "user__last_name", "phone")
+
+
+@admin.register(DeliveryProfile)
+class DeliveryProfileAdmin(admin.ModelAdmin):
+    list_display = (
+        "user",
+        "en_turno",
+        "location_updated_at",
+        "ultima_asignacion",
+    )
+    list_filter = ("en_turno",)
+    search_fields = ("user__email", "user__first_name", "user__last_name")
+    readonly_fields = (
+        "current_latitude",
+        "current_longitude",
+        "location_updated_at",
+    )

@@ -1,0 +1,13 @@
+<form class="panel-date-filter" method="get" action="{{ filter_action }}" data-date-filter>
+    <input type="hidden" name="seccion" value="{{ selected_tab.key }}">
+    <label class="panel-date-field">
+        <span>Desde</span>
+        <input type="date" name="desde" value="{{ date_from|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" aria-describedby="date-filter-message" required>
+    </label>
+    <label class="panel-date-field">
+        <span>Hasta</span>
+        <input type="date" name="hasta" value="{{ date_to|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" aria-describedby="date-filter-message" required>
+    </label>
+    <p class="panel-date-message" id="date-filter-message" data-date-message role="alert" hidden></p>
+    <noscript><button class="panel-button panel-button-primary panel-button-small" type="submit">Actualizar</button></noscript>
+</form>

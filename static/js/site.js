@@ -23,6 +23,17 @@ if (modal) {
     modal.addEventListener("close", () => history.replaceState(null, "", modal.dataset.closeUrl));
 }
 
+// Abre y cierra las ventanas de confirmación del domiciliario.
+document.querySelectorAll("[data-open-dialog]").forEach((button) => {
+    button.addEventListener("click", () => {
+        const dialog = document.querySelector(button.dataset.openDialog);
+        if (dialog && !dialog.open) dialog.showModal();
+    });
+});
+document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+    button.addEventListener("click", () => button.closest("dialog")?.close());
+});
+
 const cartForm = document.querySelector("[data-cart-form]");
 const updateButton = cartForm?.querySelector("[data-cart-update]");
 const warning = cartForm?.querySelector("[data-cart-warning]");
@@ -96,4 +107,54 @@ if (comanda) {
         window.addEventListener("resize", updateHint);
         updateHint();
     }
+}
+
+const dateFilter = document.querySelector("[data-date-filter]");
+if (dateFilter) {
+    const from = dateFilter.querySelector('input[name="desde"]');
+    const to = dateFilter.querySelector('input[name="hasta"]');
+    const message = dateFilter.querySelector("[data-date-message]");
+    const today = from.max;
+    const lastValid = new Map([[from, from.value], [to, to.value]]);
+
+    const showMessage = (text) => {
+        if (!message) return;
+        message.textContent = text;
+        message.hidden = false;
+        document.body.classList.add("has-date-error");
+    };
+
+    const clearMessage = () => {
+        if (message) message.hidden = true;
+        document.body.classList.remove("has-date-error");
+    };
+
+    const submit = () => {
+        if (dateFilter.requestSubmit) dateFilter.requestSubmit();
+        else dateFilter.submit();
+    };
+
+    [from, to].forEach((input) => {
+        input.addEventListener("change", () => {
+            clearMessage();
+            if (!input.value) {
+                input.value = lastValid.get(input);
+                return;
+            }
+            if (input.value > today) {
+                input.value = lastValid.get(input);
+                showMessage("No puedes seleccionar una fecha posterior a hoy.");
+                return;
+            }
+            if (from.value > to.value) {
+                input.value = lastValid.get(input);
+                showMessage(input === from
+                    ? 'La fecha "Desde" no puede ser posterior a "Hasta".'
+                    : 'La fecha "Hasta" no puede ser anterior a "Desde".');
+                return;
+            }
+            lastValid.set(input, input.value);
+            submit();
+        });
+    });
 }
