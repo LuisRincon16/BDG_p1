@@ -1,11 +1,16 @@
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from accounts.constants import CASHIER_GROUP, DRIVER_GROUP, KITCHEN_GROUP
+from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, DRIVER_GROUP, KITCHEN_GROUP
 
 from .models import Order, OrderSectionRead
 
 
+CUSTOMER_SECTIONS = (
+    {"key": "cliente_en_curso", "title": "En curso"},
+    {"key": "cliente_finalizados", "title": "Finalizados"},
+    {"key": "cliente_cancelados", "title": "Cancelados"},
+)
 CASHIER_SECTIONS = (
     {"key": "nuevos", "title": "Nuevos"},
     {"key": "preparacion", "title": "En preparación"},
@@ -22,7 +27,21 @@ DRIVER_SECTIONS = (
     {"key": "driver_finalizados", "title": "Finalizados"},
 )
 
+CUSTOMER_SECTION_FILTERS = {
+    "cliente_en_curso": Q(
+        status__in=(
+            Order.Status.RECEIVED,
+            Order.Status.PREPARING,
+            Order.Status.READY,
+            Order.Status.ON_THE_WAY,
+        )
+    ),
+    "cliente_finalizados": Q(status=Order.Status.DELIVERED),
+    "cliente_cancelados": Q(status=Order.Status.CANCELLED),
+}
+
 SECTION_FILTERS = {
+    **CUSTOMER_SECTION_FILTERS,
     "nuevos": Q(status=Order.Status.RECEIVED),
     "preparacion": Q(status=Order.Status.PREPARING),
     "pendientes": Q(status=Order.Status.READY, delivery_person__isnull=True),
@@ -40,6 +59,7 @@ def _section_keys(definitions):
     return tuple(section["key"] for section in definitions)
 
 
+CUSTOMER_KEYS = _section_keys(CUSTOMER_SECTIONS)
 CASHIER_KEYS = _section_keys(CASHIER_SECTIONS)
 KITCHEN_KEYS = _section_keys(KITCHEN_SECTIONS)
 DRIVER_KEYS = _section_keys(DRIVER_SECTIONS)
@@ -47,6 +67,14 @@ DRIVER_KEYS = _section_keys(DRIVER_SECTIONS)
 
 def _base_orders(base=None):
     return base if base is not None else Order.objects.all()
+
+
+def customer_section_orders(section, customer, base=None):
+    return (
+        _base_orders(base)
+        .filter(customer=customer)
+        .filter(CUSTOMER_SECTION_FILTERS[section])
+    )
 
 
 def cashier_section_orders(section, base=None):
@@ -92,6 +120,14 @@ def _build_tabs(user, definitions, queryset_for):
     return tabs
 
 
+def customer_tabs(user, base=None):
+    return _build_tabs(
+        user,
+        CUSTOMER_SECTIONS,
+        lambda key: customer_section_orders(key, user, base),
+    )
+
+
 def cashier_tabs(user, base=None):
     return _build_tabs(
         user,
@@ -116,7 +152,9 @@ def mark_section_seen(user, section):
     )
 
 
-def _total_unread(user, keys, driver=None, date_from=None, date_to=None):
+def _total_unread(
+    user, keys, driver=None, customer=None, date_from=None, date_to=None
+):
     seen = _seen_map(user, keys)
     combined = Q(pk__in=[])
     for key in keys:
@@ -134,6 +172,8 @@ def _total_unread(user, keys, driver=None, date_from=None, date_to=None):
         )
     if driver is not None:
         orders = orders.filter(delivery_person=driver)
+    if customer is not None:
+        orders = orders.filter(customer=customer)
     return orders.filter(combined).count()
 
 
@@ -154,4 +194,6 @@ def total_unread(user, date_from=None, date_to=None):
         )
     if KITCHEN_GROUP in groups:
         return _total_unread(user, KITCHEN_KEYS, date_from=date_from, date_to=date_to)
+    if CLIENT_GROUP in groups:
+        return _total_unread(user, CUSTOMER_KEYS, customer=user)
     return 0

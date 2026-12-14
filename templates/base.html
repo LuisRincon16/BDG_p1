@@ -5,9 +5,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#1a1410">
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}Burger Dog Grill{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=40">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=43">
     <script src="{% static 'js/site.js' %}?v=8" defer></script>
+    {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block header %}
@@ -18,6 +20,9 @@
         </a>
         <nav class="header-nav" aria-label="Navegación principal">
             <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Menú</a>
+            {% if is_customer %}
+                <a class="header-with-badge" href="{% url 'menu:customer_orders' %}"{% if request.resolver_match.url_name == 'customer_orders' %} aria-current="page"{% endif %}>Mis pedidos{% if panel_unread_total %}<span class="notification-badge" aria-hidden="true">{% if panel_unread_total > 9 %}9+{% else %}{{ panel_unread_total }}{% endif %}</span><span class="visually-hidden">{{ panel_unread_total }} novedades sin leer</span>{% endif %}</a>
+            {% endif %}
             {% if can_manage_menu or can_prepare_orders %}
                 <a class="header-with-badge" href="{% url 'menu:orders' %}"{% if request.resolver_match.url_name == 'orders' %} aria-current="page"{% endif %}>Pedidos{% if panel_unread_total %}<span class="notification-badge" aria-hidden="true">{% if panel_unread_total > 9 %}9+{% else %}{{ panel_unread_total }}{% endif %}</span><span class="visually-hidden">{{ panel_unread_total }} novedades sin leer</span>{% endif %}</a>
             {% elif can_deliver_orders %}

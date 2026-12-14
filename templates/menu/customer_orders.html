@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% load pesos static %}
+
+{% block title %}Mis pedidos · Burger Dog Grill{% endblock %}
+
+{% block body_class %}panel-body{% endblock %}
+
+{% block extra_head %}
+    {% if selected_tab.key == "cliente_en_curso" and orders %}
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+        <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
+        <script src="{% static 'js/customer_tracking.js' %}?v=10" defer></script>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Tus pedidos</span>
+        <h1>Mis pedidos</h1>
+    </div>
+    <div class="panel-heading-actions">
+        {% url 'menu:customer_orders' as date_filter_action %}
+        {% include "menu/date_filter.html" with filter_action=date_filter_action %}
+    </div>
+</div>
+
+<nav class="panel-tabs" aria-label="Secciones de mis pedidos">
+    {% for tab in tabs %}
+        <a class="panel-tab{% if selected_tab.key == tab.key %} is-active{% endif %}" href="?seccion={{ tab.key }}&amp;desde={{ date_from|date:'Y-m-d' }}&amp;hasta={{ date_to|date:'Y-m-d' }}"{% if selected_tab.key == tab.key %} aria-current="page"{% endif %}>
+            <span>{{ tab.title }}</span>
+            <span class="panel-tab-count">{{ tab.count }}</span>
+            {% if tab.unread %}
+                <span class="notification-badge" aria-hidden="true">{% if tab.unread > 9 %}9+{% else %}{{ tab.unread }}{% endif %}</span>
+                <span class="visually-hidden">{{ tab.unread }} novedades sin leer</span>
+            {% endif %}
+        </a>
+    {% endfor %}
+</nav>
+
+{% if not has_orders %}
+    <section class="panel-note-card" aria-label="Sin pedidos">
+        <h2>Todavía no tienes pedidos</h2>
+        <p>Cuando hagas un pedido aparecerá aquí para que puedas seguir su estado y la ubicación del domiciliario.</p>
+        <a class="panel-button panel-button-primary" href="{% url 'home' %}">Ir al menú</a>
+    </section>
+{% else %}
+    <section class="panel-orders-section" aria-labelledby="customer-section-title">
+        <div class="panel-section-heading">
+            <h2 id="customer-section-title">{{ selected_tab.title }} <span class="panel-count">{{ selected_tab.count }}</span></h2>
+        </div>
+
+        {% if orders %}
+            <div class="customer-orders-list">
+                {% for order in orders %}
+                    <article class="customer-order-card"{% if selected_tab.key == "cliente_en_curso" %} data-order-tracker data-tracking-url="{% url 'menu:order_tracking' order.pk %}"{% endif %}>
+                        <header class="customer-order-head">
+                            <div class="customer-order-heading">
+                                <span class="panel-eyebrow">Pedido</span>
+                                <strong class="customer-order-number">#{{ order.pk }}</strong>
+                                <span class="customer-order-date">{{ order.created_at|date:"j \d\e F, Y · g:i a" }}</span>
+                            </div>
+                            <span class="panel-status panel-status-small panel-status-{{ order.status }}" data-tracker-status>{{ order.get_status_display }}</span>
+                        </header>
+
+                        <p class="customer-order-hint" data-tracker-hint>{{ order.status_hint }}</p>
+
+                        <div class="customer-order-grid">
+                            <section class="customer-order-products" aria-label="Productos del pedido #{{ order.pk }}">
+                                <h3>Productos</h3>
+                                <ul class="customer-product-list">
+                                    {% for item in order.items.all %}
+                                        <li>
+                                            <div>
+                                                <strong>{{ item.quantity }}× {{ item.product_name }}</strong>
+                                                {% if item.notes %}<span>{{ item.notes }}</span>{% endif %}
+                                            </div>
+                                            <span>{{ item.subtotal|pesos }}</span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+
+                                <div class="customer-order-total">
+                                    <span>Total</span>
+                                    <strong>{{ order.total|pesos }}</strong>
+                                </div>
+
+                                <dl class="panel-order-data customer-order-data">
+                                    <div><dt>Pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+                                    <div class="field-wide"><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
+                                    {% if order.ready_at %}
+                                        <div><dt>Listo desde</dt><dd>{{ order.ready_at|date:"j M, g:i a" }}</dd></div>
+                                    {% endif %}
+                                    {% if order.status == "entregado" %}
+                                        <div><dt>Entregado</dt><dd>{{ order.status_changed_at|date:"j M, g:i a" }}</dd></div>
+                                    {% elif order.status == "cancelado" %}
+                                        <div><dt>Cancelado</dt><dd>{{ order.status_changed_at|date:"j M, g:i a" }}</dd></div>
+                                    {% endif %}
+                                </dl>
+
+                                {% if order.status == "cancelado" %}
+                                    {% with cancellation=order.delivery_cancellations.all.0 %}
+                                        {% if cancellation %}
+                                            <p class="panel-release-note">Cancelado por {{ cancellation.driver.get_full_name|default:cancellation.driver.email }}: {{ cancellation.reason }}</p>
+                                            {% if cancellation.evidence %}
+                                                <a class="driver-release-evidence" href="{{ cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endwith %}
+                                {% endif %}
+                            </section>
+
+                            {% if selected_tab.key == "cliente_en_curso" %}
+                                <aside class="customer-driver-panel" data-tracker-driver{% if not order.delivery_person %} hidden{% endif %} aria-label="Domiciliario asignado">
+                                    <h3>Domiciliario</h3>
+                                    <p class="customer-driver-name" data-tracker-driver-name>{% if order.delivery_person %}{{ order.delivery_person.get_full_name|default:order.delivery_person.email }}{% endif %}</p>
+                                    <p class="customer-driver-copy">Sigue su recorrido mientras lleva tu pedido.</p>
+                                    <div class="customer-map" data-tracker-map data-map-style="{{ map_config.style_url }}" data-map-attribution="{{ map_config.attribution }}" aria-label="Ubicación del domiciliario en el mapa" hidden></div>
+                                    <p class="customer-tracking-note" data-tracker-note>Aún no vemos la ubicación del domiciliario.</p>
+                                    <p class="customer-tracking-updated" data-tracker-updated hidden></p>
+                                    <a class="customer-map-link" data-tracker-map-link href="#" target="_blank" rel="noopener" hidden>Abrir ubicación en Google Maps</a>
+                                </aside>
+                            {% elif order.delivery_person %}
+                                <aside class="customer-driver-panel" aria-label="Domiciliario que atendió el pedido">
+                                    <h3>Domiciliario</h3>
+                                    <p class="customer-driver-name">{{ order.delivery_person.get_full_name|default:order.delivery_person.email }}</p>
+                                    <p class="customer-driver-copy">La ubicación se dejó de compartir cuando terminó la entrega.</p>
+                                </aside>
+                            {% endif %}
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            {% if selected_tab.key == "cliente_en_curso" %}
+                <p class="panel-empty-section">No tienes pedidos en curso.</p>
+            {% elif selected_tab.key == "cliente_finalizados" %}
+                <p class="panel-empty-section">Todavía no tienes pedidos finalizados.</p>
+            {% else %}
+                <p class="panel-empty-section">No tienes pedidos cancelados.</p>
+            {% endif %}
+        {% endif %}
+    </section>
+{% endif %}
+{% endblock %}

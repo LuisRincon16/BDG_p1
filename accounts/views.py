@@ -38,7 +38,12 @@ class AccountLogoutView(LogoutView):
 
     def post(self, request, *args, **kwargs):
         if request.user.is_authenticated:
-            DeliveryProfile.objects.filter(user=request.user).update(en_turno=False)
+            DeliveryProfile.objects.filter(user=request.user).update(
+                en_turno=False,
+                current_latitude=None,
+                current_longitude=None,
+                location_updated_at=None,
+            )
         return super().post(request, *args, **kwargs)
 
 

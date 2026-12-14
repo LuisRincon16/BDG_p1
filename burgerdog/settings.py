@@ -189,11 +189,21 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
+MAP_STYLE_URL = os.environ.get(
+    "DJANGO_MAP_STYLE_URL", "https://tiles.openfreemap.org/styles/positron"
+)
+MAP_ATTRIBUTION = os.environ.get(
+    "DJANGO_MAP_ATTRIBUTION",
+    '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> '
+    '<a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> '
+    'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+)
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_CONTENT_TYPE_NOSNIFF = True
-    SECURE_REFERRER_POLICY = "same-origin"

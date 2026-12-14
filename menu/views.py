@@ -1,7 +1,9 @@
+from decimal import Decimal, InvalidOperation
 from functools import wraps
 from itertools import groupby
 from urllib.parse import quote
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -10,12 +12,12 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Coalesce
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, DRIVER_GROUP, KITCHEN_GROUP
 from accounts.models import DeliveryProfile
@@ -33,13 +35,17 @@ from .models import (
 )
 from .notifications import (
     CASHIER_SECTIONS,
+    CUSTOMER_SECTIONS,
     DRIVER_SECTIONS,
     cashier_section_orders,
     cashier_tabs,
+    customer_section_orders,
+    customer_tabs,
     driver_section_orders,
     driver_tabs,
     mark_section_seen,
 )
+from .tracking import status_hint, tracking_payload
 
 
 User = get_user_model()
@@ -510,6 +516,78 @@ def order_detail(request, order_id):
     return render(request, "menu/order_detail.html", {"order": order})
 
 
+@client_required
+def customer_orders(request):
+    selected_key = _selected_section(request, CUSTOMER_SECTIONS)
+    mark_section_seen(request.user, selected_key)
+    date_from, date_to = selected_date_range(request)
+
+    base = (
+        Order.objects.filter(
+            customer=request.user,
+            created_at__date__gte=date_from,
+            created_at__date__lte=date_to,
+        )
+        .select_related(
+            "customer",
+            "delivery_person",
+            "delivery_person__delivery_profile",
+        )
+        .annotate(units=Sum("items__quantity"))
+    )
+    tabs = customer_tabs(request.user, base)
+    selected_tab = next(tab for tab in tabs if tab["key"] == selected_key)
+
+    queryset = customer_section_orders(selected_key, request.user, base)
+    if selected_key == "cliente_cancelados":
+        queryset = queryset.prefetch_related(
+            Prefetch(
+                "delivery_cancellations",
+                queryset=DeliveryCancellation.objects.select_related("driver"),
+            )
+        ).order_by("-status_changed_at", "pk")
+    else:
+        queryset = queryset.prefetch_related("items__product").order_by(
+            "-created_at", "pk"
+        )
+
+    orders = list(queryset)
+    for order in orders:
+        order.status_hint = status_hint(order)
+
+    return render(
+        request,
+        "menu/customer_orders.html",
+        {
+            "tabs": tabs,
+            "selected_tab": selected_tab,
+            "orders": orders,
+            "has_orders": any(tab["count"] for tab in tabs),
+            "date_from": date_from,
+            "date_to": date_to,
+            "today": timezone.localdate(),
+            "map_config": {
+                "style_url": settings.MAP_STYLE_URL,
+                "attribution": settings.MAP_ATTRIBUTION,
+            },
+        },
+    )
+
+
+@client_required
+@require_GET
+def order_tracking(request, order_id):
+    order = get_object_or_404(
+        Order.objects.select_related(
+            "delivery_person",
+            "delivery_person__delivery_profile",
+        ),
+        pk=order_id,
+        customer=request.user,
+    )
+    return JsonResponse(tracking_payload(order))
+
+
 DELIVERED_ORDERS_SHOWN = 20
 
 
@@ -721,6 +799,39 @@ def _driver_profile(user):
 
 
 @driver_required
+@require_POST
+def driver_location(request):
+    try:
+        latitude = Decimal(request.POST.get("latitude", ""))
+        longitude = Decimal(request.POST.get("longitude", ""))
+    except (InvalidOperation, TypeError, ValueError):
+        return JsonResponse({"detail": "Ubicación inválida."}, status=400)
+
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return JsonResponse({"detail": "Ubicación inválida."}, status=400)
+
+    profile = _driver_profile(request.user)
+    if not profile.en_turno:
+        return JsonResponse(
+            {"detail": "Inicia turno para compartir tu ubicación."}, status=409
+        )
+
+    profile.current_latitude = latitude
+    profile.current_longitude = longitude
+    profile.location_updated_at = timezone.now()
+    profile.save(
+        update_fields=[
+            "current_latitude",
+            "current_longitude",
+            "location_updated_at",
+        ]
+    )
+    return JsonResponse(
+        {"ok": True, "updated_at": profile.location_updated_at.isoformat()}
+    )
+
+
+@driver_required
 def driver_orders(request):
     profile = _driver_profile(request.user)
     selected_key = _selected_section(request, DRIVER_SECTIONS)
@@ -771,7 +882,17 @@ def driver_shift(request):
     if action == "start":
         if not profile.en_turno:
             profile.en_turno = True
-            profile.save(update_fields=["en_turno"])
+            profile.current_latitude = None
+            profile.current_longitude = None
+            profile.location_updated_at = None
+            profile.save(
+                update_fields=[
+                    "en_turno",
+                    "current_latitude",
+                    "current_longitude",
+                    "location_updated_at",
+                ]
+            )
             messages.success(
                 request, "Iniciaste turno. Ya puedes recibir pedidos asignados."
             )
@@ -786,8 +907,7 @@ def driver_shift(request):
                 "Antes de terminar el turno entrega o libera los pedidos que tienes asignados.",
             )
         else:
-            profile.en_turno = False
-            profile.save(update_fields=["en_turno"])
+            profile.stop_sharing()
             messages.success(request, "Terminaste tu turno.")
     return redirect("menu:driver_orders")
 
@@ -808,6 +928,7 @@ def driver_order(request, order_id):
         "menu/driver_order.html",
         {
             "panel_section": "deliveries",
+            "profile": _driver_profile(request.user),
             "order": order,
             "maps_url": maps_url,
             "release_open": request.GET.get("liberar") == "1",
