@@ -45,7 +45,7 @@ Cliente solicita  →  Cajero revisa y aprueba  →  Cocina prepara y marca list
 - **Menú** con 50 productos en 7 categorías, buscador y filtro por categoría. Muestra precio de promoción y marca los productos agotados.
 - **Carrito** con cantidades editables. Valida que haya al menos un producto y que los datos obligatorios estén completos.
 - **Especificaciones por producto** (opcional, hasta 120 caracteres), por ejemplo "sin cebolla, salsa aparte". Llegan hasta la cocina.
-- **Pedido a domicilio** con pago en efectivo contra entrega. Al confirmar, muestra el resumen del pedido.
+- **Pedido a domicilio** con pago en efectivo contra entrega o pago en línea con Mercado Pago. Con pago en línea, el pedido llega al restaurante solo cuando el pago se aprueba, y si el pago falla el cliente puede reintentarlo.
 - **Seguimiento:** el detalle del pedido muestra su estado actual.
 - **Mis datos:** el cliente edita su información y cambia su contraseña.
 
@@ -78,11 +78,11 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 |---|---|---|
 | HU01 | Solicitar pedido | Hecha |
 | HU02 | Generar una comanda | Pendiente |
-| HU03 | Pago en línea | Pendiente (pasarela elegida: Wompi) |
+| HU03 | Pago en línea | Hecha (Mercado Pago; se activa al configurar la llave) |
 | HU04 | Ver menú | Hecha |
 | HU05 | Gestionar menú | Hecha |
 | HU06 | Autorizar el pedido | Hecha |
-| HU07 | Elegir método de pago | Parcial: hoy solo efectivo |
+| HU07 | Elegir método de pago | Hecha: efectivo o pago en línea |
 | HU08 | Informar pedido en cocina | Hecha |
 | HU09 | Registro de cliente | Hecha |
 | HU10 | Consultar estado de pedido | Parcial: el estado se ve en el detalle del pedido |
@@ -134,6 +134,9 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/cuenta/ingresar/` | Todos | Iniciar sesión |
 | `/menu/carrito/` | Clientes | Carrito y confirmación del pedido |
 | `/menu/pedido/<id>/` | Dueño del pedido y personal | Resumen y estado |
+| `/menu/pedido/<id>/pagar/` | Dueño del pedido | Lleva a Mercado Pago para pagar o reintentar el pago |
+| `/menu/pago/retorno/<id>/` | Dueño del pedido | A donde vuelve el cliente desde Mercado Pago |
+| `/menu/pago/notificaciones/` | Mercado Pago | Recibe el aviso de pago; el servidor consulta el pago a Mercado Pago antes de aceptarlo |
 | `/menu/pedidos/` | Cajero y cocina | Panel del cajero con todos los pedidos; la cocina ve solo los aprobados |
 | `/menu/pedidos/<id>/` | Cajero y cocina | Detalle del pedido y aprobación |
 | `/menu/pedidos/<id>/listo/` | Cocina | Marca el pedido como listo para despacho |
@@ -142,7 +145,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 79 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 96 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 python manage.py test
@@ -151,6 +154,14 @@ python manage.py test
 ### Base de datos siempre activa
 
 Supabase pausa los proyectos gratuitos tras 7 días sin actividad. Un flujo de GitHub Actions (`.github/workflows/keep-alive.yml`) llama a `/salud/` los lunes y los jueves. Esa ruta hace una consulta a la base de datos y la mantiene activa.
+
+### Pago en línea (Mercado Pago)
+
+- El cliente elige "Pago en línea" en el carrito y la aplicación lo lleva a Mercado Pago (Checkout Pro). Los datos de la tarjeta nunca pasan por este servidor.
+- El resultado se confirma de dos formas: cuando el cliente vuelve al sitio y con el aviso de pago de Mercado Pago. En ambos casos el servidor consulta el pago a la API de Mercado Pago con su propia llave y revisa que la referencia y el monto coincidan con el pedido. Nunca confía solo en lo que llega en el aviso.
+- Un pedido pagado en línea solo aparece al cajero y a la cocina cuando el pago está aprobado. Si el pago se rechaza, el cliente puede reintentarlo desde su pedido.
+- Variable en Render: `MERCADOPAGO_ACCESS_TOKEN`. Sin ella la opción de pago en línea no aparece y el sistema solo ofrece efectivo.
+- Con las credenciales de prueba de Mercado Pago no se mueve dinero real.
 
 ## Despliegue
 
@@ -161,6 +172,6 @@ Las fotos de los productos se guardan en Supabase Storage. La guía está en [`G
 ## Próximos pasos
 
 - HU02: comanda digital automática.
-- HU03 y HU07: pago en línea con Wompi.
+- Pasar el pago en línea a producción con la cuenta de Mercado Pago del restaurante.
 - Estados "En camino" y "Entregado" desde el panel, con el despacho del pedido.
 - Fotos de todos los productos del menú.

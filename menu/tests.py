@@ -1,8 +1,10 @@
+import json
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -895,3 +897,226 @@ class MenuLoadAndDeliveryTests(TestCase):
         self.client.post(reverse("menu:product_save"), {**data, "delivery_available": "on"})
         product.refresh_from_db()
         self.assertTrue(product.delivery_available)
+
+
+INIT_POINT = "https://www.mercadopago.com.co/checkout/v1/redirect?pref_id=123-abc"
+
+
+@override_settings(MERCADOPAGO_ACCESS_TOKEN="TEST-token")
+class OnlinePaymentTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(category=category, name="Hamburguesa mixta", price=30000)
+        cls.customer = User.objects.create_user(
+            email="pago@test.local", password="Clave12345!", first_name="Ana"
+        )
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        CustomerProfile.objects.create(
+            user=cls.customer, phone="3133954463", delivery_address="Calle 5 # 10-20"
+        )
+        cls.cashier = User.objects.create_user(email="caja@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    def setUp(self):
+        self.client.force_login(self.customer)
+
+    def _order(self, reference="BDG-1-abcd1234"):
+        order = Order.objects.create(
+            customer=self.customer,
+            payment_method=Order.PaymentMethod.ONLINE,
+            payment_status=Order.PaymentStatus.PENDING,
+            payment_reference=reference,
+            contact_phone="3133954463",
+            delivery_address="Calle 5 # 10-20",
+            total=30000,
+        )
+        OrderItem.objects.create(
+            order=order, product=self.burger, product_name="Hamburguesa mixta",
+            unit_price=30000, quantity=1,
+        )
+        return order
+
+    def _confirm(self, method):
+        session = self.client.session
+        session["cart"] = {str(self.burger.pk): 2}
+        session.save()
+        return self.client.post(
+            reverse("menu:cart"),
+            {
+                "action": "confirm",
+                f"qty-{self.burger.pk}": "2",
+                "phone": "313 395 4463",
+                "delivery_address": "Calle 5 # 10-20",
+                "payment_method": method,
+            },
+        )
+
+    @staticmethod
+    def _payment(order, status="approved", amount=None, payment_id=987654):
+        return {
+            "id": payment_id,
+            "status": status,
+            "external_reference": order.payment_reference,
+            "transaction_amount": amount if amount is not None else float(order.total),
+        }
+
+    def _notify(self, payment, kind="payment", payment_id="987654"):
+        with patch("menu.mercadopago.fetch_payment", return_value=payment) as fetch:
+            response = self.client.post(
+                reverse("menu:payment_webhook") + f"?type={kind}&data.id={payment_id}"
+            )
+        return response, fetch
+
+    def test_online_option_is_offered_only_when_mercado_pago_is_configured(self):
+        session = self.client.session
+        session["cart"] = {str(self.burger.pk): 1}
+        session.save()
+        self.assertContains(self.client.get(reverse("menu:cart")), "Pago en línea")
+        with override_settings(MERCADOPAGO_ACCESS_TOKEN=""):
+            self.assertNotContains(self.client.get(reverse("menu:cart")), "Pago en línea")
+            self.assertContains(self._confirm("en_linea"), "método de pago de la lista")
+
+    def test_confirming_online_creates_pending_order_and_redirects_to_mercado_pago(self):
+        with patch("menu.mercadopago._call", return_value={"init_point": INIT_POINT}) as call:
+            response = self._confirm("en_linea")
+        order = Order.objects.get()
+        self.assertEqual(response.headers["Location"], INIT_POINT)
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PENDING)
+        self.assertTrue(order.payment_reference.startswith(f"BDG-{order.pk}-"))
+        method, path, payload = call.call_args.args
+        self.assertEqual((method, path), ("POST", "/checkout/preferences"))
+        self.assertEqual(payload["external_reference"], order.payment_reference)
+        self.assertEqual(payload["items"][0]["quantity"], 2)
+        self.assertEqual(payload["items"][0]["unit_price"], 30000)
+        self.assertEqual(payload["items"][0]["currency_id"], "COP")
+        self.assertEqual(payload["auto_return"], "approved")
+        self.assertTrue(payload["back_urls"]["success"].endswith(f"/menu/pago/retorno/{order.pk}/"))
+        self.assertTrue(payload["notification_url"].endswith("/menu/pago/notificaciones/"))
+        self.assertNotIn("TEST-token", json.dumps(payload))
+
+    def test_if_mercado_pago_is_down_the_customer_can_retry_from_the_order(self):
+        with patch("menu.mercadopago._call", return_value=None):
+            response = self._confirm("en_linea")
+        order = Order.objects.get()
+        self.assertEqual(response.headers["Location"], reverse("menu:order_detail", args=[order.pk]))
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PENDING)
+        page = self.client.get(response.headers["Location"])
+        self.assertContains(page, "Pagar ahora")
+
+    def test_cash_order_is_unchanged(self):
+        response = self._confirm("efectivo")
+        order = Order.objects.get()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.ON_DELIVERY)
+        self.assertEqual(response.headers["Location"], reverse("menu:order_detail", args=[order.pk]))
+
+    def test_unpaid_online_order_is_hidden_from_the_cashier(self):
+        order = self._order()
+        self.client.force_login(self.cashier)
+        self.assertNotContains(
+            self.client.get(reverse("menu:orders")), reverse("menu:panel_order", args=[order.pk])
+        )
+        self.assertEqual(self.client.get(reverse("menu:panel_order", args=[order.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("menu:order_detail", args=[order.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("menu:order_approve", args=[order.pk])).status_code, 404)
+
+    def test_approved_notification_marks_paid_and_shows_it_to_the_cashier(self):
+        order = self._order()
+        self.client.logout()
+        response, fetch = self._notify(self._payment(order))
+        self.assertEqual(response.status_code, 200)
+        fetch.assert_called_once_with("987654")
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PAID)
+        self.assertEqual(order.payment_transaction_id, "987654")
+        self.client.force_login(self.cashier)
+        self.assertContains(
+            self.client.get(reverse("menu:orders")), reverse("menu:panel_order", args=[order.pk])
+        )
+
+    def test_rejected_notification_marks_rejected_and_a_later_approval_pays(self):
+        order = self._order()
+        self._notify(self._payment(order, status="rejected"))
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.REJECTED)
+        self._notify(self._payment(order, status="approved", payment_id=111))
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PAID)
+
+    def test_notification_with_wrong_amount_or_unknown_reference_changes_nothing(self):
+        order = self._order()
+        self._notify(self._payment(order, amount=100.0))
+        stranger = self._payment(order)
+        stranger["external_reference"] = "BDG-999-ffff"
+        self._notify(stranger)
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PENDING)
+
+    def test_pending_payment_keeps_the_order_pending(self):
+        order = self._order()
+        self._notify(self._payment(order, status="in_process"))
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PENDING)
+
+    def test_other_notification_types_are_acknowledged_without_lookup(self):
+        order = self._order()
+        response, fetch = self._notify(self._payment(order), kind="merchant_order")
+        self.assertEqual(response.status_code, 200)
+        fetch.assert_not_called()
+
+    def test_failed_lookup_asks_mercado_pago_to_retry(self):
+        response, _ = self._notify(None)
+        self.assertEqual(response.status_code, 502)
+
+    def test_paid_order_is_not_downgraded_by_a_late_rejection(self):
+        order = self._order()
+        self._notify(self._payment(order))
+        self._notify(self._payment(order, status="rejected", payment_id=222))
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PAID)
+
+    def test_payment_lookup_ignores_non_numeric_ids(self):
+        from . import mercadopago
+
+        with patch("menu.mercadopago._call") as call:
+            self.assertIsNone(mercadopago.fetch_payment("../../users"))
+        call.assert_not_called()
+
+    def test_return_page_confirms_payment_with_the_payment_id(self):
+        order = self._order()
+        with patch("menu.mercadopago.fetch_payment", return_value=self._payment(order)):
+            response = self.client.get(
+                reverse("menu:payment_return", args=[order.pk]),
+                {"payment_id": "987654", "status": "approved"},
+                follow=True,
+            )
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PAID)
+        self.assertContains(response, "Pago aprobado")
+
+    def test_return_page_without_payment_keeps_it_pending_with_a_retry_button(self):
+        order = self._order()
+        response = self.client.get(reverse("menu:payment_return", args=[order.pk]), follow=True)
+        self.assertContains(response, "Tu pago aún no está confirmado")
+        self.assertContains(response, "Pagar ahora")
+
+    def test_rejected_order_can_retry_with_a_new_reference(self):
+        order = self._order()
+        Order.objects.filter(pk=order.pk).update(payment_status=Order.PaymentStatus.REJECTED)
+        page = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(page, "Intentar el pago de nuevo")
+        with patch("menu.mercadopago._call", return_value={"init_point": INIT_POINT}):
+            response = self.client.post(reverse("menu:order_pay", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertNotEqual(order.payment_reference, "BDG-1-abcd1234")
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PENDING)
+        self.assertEqual(response.headers["Location"], INIT_POINT)
+
+    def test_only_the_owner_can_pay_or_return(self):
+        order = self._order()
+        other = User.objects.create_user(email="otro2@test.local", password="Clave12345!")
+        other.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(reverse("menu:order_pay", args=[order.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("menu:payment_return", args=[order.pk])).status_code, 404)

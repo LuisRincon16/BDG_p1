@@ -79,6 +79,13 @@ class Order(models.Model):
 
     class PaymentMethod(models.TextChoices):
         CASH = "efectivo", "Efectivo contra entrega"
+        ONLINE = "en_linea", "Pago en línea (Mercado Pago)"
+
+    class PaymentStatus(models.TextChoices):
+        ON_DELIVERY = "contra_entrega", "Se paga al recibir"
+        PENDING = "pendiente", "Pago pendiente"
+        PAID = "pagado", "Pagado"
+        REJECTED = "rechazado", "Pago rechazado"
 
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -94,6 +101,18 @@ class Order(models.Model):
         max_length=20,
         choices=PaymentMethod.choices,
         default=PaymentMethod.CASH,
+    )
+    payment_status = models.CharField(
+        "estado del pago",
+        max_length=20,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.ON_DELIVERY,
+    )
+    payment_reference = models.CharField(
+        "referencia de pago", max_length=40, blank=True, db_index=True
+    )
+    payment_transaction_id = models.CharField(
+        "pago de Mercado Pago", max_length=60, blank=True
     )
     contact_phone = models.CharField("celular de contacto", max_length=24)
     delivery_address = models.CharField("dirección de entrega", max_length=240)
@@ -114,6 +133,25 @@ class Order(models.Model):
     @property
     def arrived_at(self):
         return self.confirmed_at or self.created_at
+
+    @classmethod
+    def visible_to_staff(cls):
+        """Un pedido pagado en línea solo llega al restaurante cuando el pago se aprueba."""
+        return cls.objects.exclude(
+            payment_method=cls.PaymentMethod.ONLINE,
+            payment_status__in=[cls.PaymentStatus.PENDING, cls.PaymentStatus.REJECTED],
+        )
+
+    @property
+    def awaiting_payment(self):
+        return self.payment_method == self.PaymentMethod.ONLINE and self.payment_status in (
+            self.PaymentStatus.PENDING,
+            self.PaymentStatus.REJECTED,
+        )
+
+    @property
+    def amount_in_cents(self):
+        return int(self.total * 100)
 
 
 class OrderItem(models.Model):
