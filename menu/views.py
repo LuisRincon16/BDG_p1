@@ -23,7 +23,14 @@ from accounts.models import DeliveryProfile
 from .dates import selected_date_range
 from .dispatch import assign_order, drivers_queryset
 from .forms import CategoryForm, CheckoutForm, ProductForm
-from .models import Category, DeliveryRelease, Order, OrderItem, Product
+from .models import (
+    Category,
+    DeliveryCancellation,
+    DeliveryRelease,
+    Order,
+    OrderItem,
+    Product,
+)
 from .notifications import (
     CASHIER_SECTIONS,
     DRIVER_SECTIONS,
@@ -532,6 +539,13 @@ def orders(request):
                 queryset=DeliveryRelease.objects.select_related("driver"),
             )
         ).order_by(Coalesce("ready_at", "created_at"), "pk")
+    elif selected_key == "cancelados":
+        queryset = queryset.prefetch_related(
+            Prefetch(
+                "delivery_cancellations",
+                queryset=DeliveryCancellation.objects.select_related("driver"),
+            )
+        ).order_by("-status_changed_at", "pk")
     elif selected_key == "finalizados":
         queryset = queryset.order_by("-created_at")[:DELIVERED_ORDERS_SHOWN]
     else:
@@ -545,7 +559,11 @@ def orders(request):
             "tabs": tabs,
             "selected_tab": selected_tab,
             "orders": list(queryset),
-            "drivers": _driver_options() if selected_key == "pendientes" else [],
+            "drivers": (
+                _driver_options()
+                if selected_key in ("pendientes", "cancelados")
+                else []
+            ),
             "has_orders": any(tab["count"] for tab in tabs),
             "is_pending_section": selected_key == "pendientes",
             "date_from": date_from,
@@ -604,6 +622,11 @@ def panel_order(request, order_id):
             "drivers": _driver_options() if can_authorize else [],
             "last_release": (
                 order.delivery_releases.select_related("driver").first()
+                if can_authorize
+                else None
+            ),
+            "last_cancellation": (
+                order.delivery_cancellations.select_related("driver").first()
                 if can_authorize
                 else None
             ),
@@ -677,9 +700,12 @@ def order_assign(request, order_id):
 
     with transaction.atomic():
         order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
-        if order.status != Order.Status.READY:
+        if order.status not in (Order.Status.READY, Order.Status.CANCELLED):
             messages.error(request, "Solo se puede asignar un pedido listo para despacho.")
         else:
+            if order.status == Order.Status.CANCELLED:
+                order.status = Order.Status.READY
+                order.save(update_fields=["status"])
             assign_order(order, driver)
             messages.success(
                 request,
@@ -785,6 +811,7 @@ def driver_order(request, order_id):
             "order": order,
             "maps_url": maps_url,
             "release_open": request.GET.get("liberar") == "1",
+            "cancel_open": request.GET.get("cancelar") == "1",
         },
     )
 
@@ -865,6 +892,47 @@ def driver_release(request, order_id):
     messages.success(
         request,
         f"Liberaste el pedido #{order.pk}. Volvió a la lista del cajero para asignarlo de nuevo.",
+    )
+    return redirect("menu:driver_orders")
+
+
+@driver_required
+@require_POST
+def driver_cancel(request, order_id):
+    order = get_object_or_404(Order, pk=order_id, delivery_person=request.user)
+    reason = request.POST.get("reason", "").strip()[:240]
+
+    if order.status != Order.Status.ON_THE_WAY:
+        messages.error(request, "Solo puedes cancelar un pedido que llevas en camino.")
+        return redirect("menu:driver_orders")
+
+    if not reason:
+        messages.error(request, "Escribe el motivo por el que no pudiste entregar el pedido.")
+        return redirect(f"{reverse('menu:driver_order', args=[order.pk])}?cancelar=1")
+
+    with transaction.atomic():
+        locked = get_object_or_404(
+            Order.objects.select_for_update(),
+            pk=order.pk,
+            delivery_person=request.user,
+        )
+        if locked.status != Order.Status.ON_THE_WAY:
+            messages.error(request, "Este pedido ya no se puede cancelar.")
+            return redirect("menu:driver_orders")
+
+        DeliveryCancellation.objects.create(
+            order=locked,
+            driver=request.user,
+            reason=reason,
+            evidence=request.FILES.get("evidence"),
+        )
+        locked.status = Order.Status.CANCELLED
+        locked.status_changed_at = timezone.now()
+        locked.save(update_fields=["status", "status_changed_at"])
+
+    messages.success(
+        request,
+        f"Cancelaste el pedido #{order.pk}. El cajero puede revisarlo y reasignarlo.",
     )
     return redirect("menu:driver_orders")
 

@@ -39,6 +39,8 @@
 
         {% if selected_tab.key == "pendientes" %}
             <p class="panel-section-copy">Estos pedidos están listos, pero no había un domiciliario en turno o fueron liberados. Asígnalos manualmente.</p>
+        {% elif selected_tab.key == "cancelados" %}
+            <p class="panel-section-copy">Estos pedidos no se pudieron entregar. Revisa el motivo y, si lo deseas, asígnalos de nuevo a un domiciliario.</p>
         {% endif %}
 
         {% if orders %}
@@ -70,6 +72,58 @@
                                         {% endwith %}
                                     </td>
                                     <td>{{ order.units }}</td>
+                                    <td>{{ order.total|pesos }}</td>
+                                    <td>
+                                        {% if drivers %}
+                                            <form class="panel-inline-form" method="post" action="{% url 'menu:order_assign' order.pk %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                                <select name="driver_id" required aria-label="Domiciliario para el pedido #{{ order.pk }}">
+                                                    <option value="">Elegir domiciliario</option>
+                                                    {% for option in drivers %}
+                                                        <option value="{{ option.user.pk }}">{{ option.user.get_full_name|default:option.user.email }} · {{ option.load }} activo{{ option.load|pluralize }}{% if option.en_turno %} · En turno{% else %} · Fuera de turno{% endif %}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <button class="panel-button panel-button-primary panel-button-small" type="submit">Asignar</button>
+                                            </form>
+                                        {% else %}
+                                            <span class="panel-muted-cell">No hay domiciliarios registrados.</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% elif selected_tab.key == "cancelados" %}
+                <div class="panel-table-card">
+                    <table class="panel-table panel-orders-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Pedido</th>
+                                <th scope="col">Cancelado</th>
+                                <th scope="col">Cliente</th>
+                                <th scope="col">Motivo</th>
+                                <th scope="col">Total</th>
+                                <th scope="col">Domiciliario</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in orders %}
+                                <tr>
+                                    <td><a href="{% url 'menu:panel_order' order.pk %}"><strong>#{{ order.pk }}</strong></a></td>
+                                    <td class="panel-muted-cell">{{ order.status_changed_at|date:"j M, g:i a" }}</td>
+                                    <td>{{ order.customer.get_full_name|default:order.customer.email }}</td>
+                                    <td>
+                                        {% with cancellation=order.delivery_cancellations.all.0 %}
+                                            {% if cancellation %}
+                                                <span class="driver-release-note">Cancelado por {{ cancellation.driver.get_full_name|default:cancellation.driver.email }}: {{ cancellation.reason }}</span>
+                                                {% if cancellation.evidence %}<a class="driver-release-evidence" href="{{ cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a>{% endif %}
+                                            {% else %}
+                                                <span class="panel-muted-cell">Sin motivo registrado.</span>
+                                            {% endif %}
+                                        {% endwith %}
+                                    </td>
                                     <td>{{ order.total|pesos }}</td>
                                     <td>
                                         {% if drivers %}

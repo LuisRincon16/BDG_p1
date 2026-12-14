@@ -13,6 +13,7 @@ CASHIER_SECTIONS = (
     {"key": "asignados", "title": "Asignados a domiciliario"},
     {"key": "en_camino", "title": "En camino"},
     {"key": "finalizados", "title": "Finalizados"},
+    {"key": "cancelados", "title": "Pedidos cancelados"},
 )
 KITCHEN_SECTIONS = ({"key": "preparacion", "title": "En preparación"},)
 DRIVER_SECTIONS = (
@@ -28,6 +29,7 @@ SECTION_FILTERS = {
     "asignados": Q(status=Order.Status.READY, delivery_person__isnull=False),
     "en_camino": Q(status=Order.Status.ON_THE_WAY),
     "finalizados": Q(status=Order.Status.DELIVERED),
+    "cancelados": Q(status=Order.Status.CANCELLED),
     "driver_asignados": Q(status=Order.Status.READY),
     "driver_en_camino": Q(status=Order.Status.ON_THE_WAY),
     "driver_finalizados": Q(status=Order.Status.DELIVERED),

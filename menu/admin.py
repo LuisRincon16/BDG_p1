@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import Category, DeliveryRelease, Order, OrderItem, Product
+from .models import (
+    Category,
+    DeliveryCancellation,
+    DeliveryRelease,
+    Order,
+    OrderItem,
+    Product,
+)
 
 
 @admin.register(Category)
@@ -44,6 +51,14 @@ class OrderAdmin(admin.ModelAdmin):
 
 @admin.register(DeliveryRelease)
 class DeliveryReleaseAdmin(admin.ModelAdmin):
+    list_display = ("order", "driver", "reason", "created_at")
+    list_filter = ("driver",)
+    search_fields = ("order__id", "driver__email", "reason")
+    readonly_fields = ("created_at",)
+
+
+@admin.register(DeliveryCancellation)
+class DeliveryCancellationAdmin(admin.ModelAdmin):
     list_display = ("order", "driver", "reason", "created_at")
     list_filter = ("driver",)
     search_fields = ("order__id", "driver__email", "reason")

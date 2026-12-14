@@ -238,6 +238,29 @@
             {% else %}
                 <p class="panel-order-hint">La cocina terminó este pedido y está listo para despacho.</p>
             {% endif %}
+        {% elif order.status == "cancelado" %}
+            {% if last_cancellation %}
+                <p class="panel-release-note">Cancelado por {{ last_cancellation.driver.get_full_name|default:last_cancellation.driver.email }}: {{ last_cancellation.reason }}</p>
+                {% if last_cancellation.evidence %}
+                    <p><a class="driver-release-evidence" href="{{ last_cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a></p>
+                {% endif %}
+            {% endif %}
+            <p class="panel-order-hint">Este pedido no se pudo entregar. Puedes reasignarlo a un domiciliario.</p>
+            {% if drivers %}
+                <form class="panel-inline-form" method="post" action="{% url 'menu:order_assign' order.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'menu:panel_order' order.pk %}">
+                    <select name="driver_id" required aria-label="Domiciliario para el pedido #{{ order.pk }}">
+                        <option value="">Elegir domiciliario</option>
+                        {% for option in drivers %}
+                            <option value="{{ option.user.pk }}">{{ option.user.get_full_name|default:option.user.email }} · {{ option.load }} activo{{ option.load|pluralize }}{% if option.en_turno %} · En turno{% else %} · Fuera de turno{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                    <button class="panel-button panel-button-primary" type="submit">Asignar domiciliario</button>
+                </form>
+            {% else %}
+                <p class="panel-order-hint">No hay domiciliarios registrados. Crea una cuenta con el rol Domiciliarios.</p>
+            {% endif %}
         {% endif %}
     {% endif %}
 </section>

@@ -14,7 +14,15 @@ from accounts.constants import (
 )
 from accounts.models import CustomerProfile, DeliveryProfile
 
-from .models import Category, DeliveryRelease, Order, OrderItem, OrderSectionRead, Product
+from .models import (
+    Category,
+    DeliveryCancellation,
+    DeliveryRelease,
+    Order,
+    OrderItem,
+    OrderSectionRead,
+    Product,
+)
 
 
 User = get_user_model()
@@ -1299,6 +1307,86 @@ class DriverDispatchTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.delivery_person, self.driver_one)
         self.assertFalse(DeliveryRelease.objects.exists())
+
+    def test_cancelling_an_order_moves_it_to_the_cashier_cancelled_section(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_cancel", args=[order.pk]),
+            {"reason": "El cliente no estaba en la dirección."},
+        )
+        self.assertRedirects(response, reverse("menu:driver_orders"))
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        cancellation = DeliveryCancellation.objects.get(order=order)
+        self.assertEqual(cancellation.driver, self.driver_one)
+        self.assertEqual(cancellation.reason, "El cliente no estaba en la dirección.")
+
+        self.client.force_login(self.cashier)
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "cancelados"})
+        self.assertContains(listing, "Pedidos cancelados")
+        self.assertContains(listing, "El cliente no estaba en la dirección.")
+        self.assertContains(listing, "Cancelado por Carlos Ruiz")
+        self.assertContains(listing, reverse("menu:order_assign", args=[order.pk]))
+
+    def test_cancelling_requires_a_reason(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        response = self.client.post(
+            reverse("menu:driver_cancel", args=[order.pk]), {"reason": "   "}
+        )
+
+        self.assertIn("?cancelar=1", response.headers["Location"])
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.ON_THE_WAY)
+        self.assertFalse(DeliveryCancellation.objects.exists())
+
+    def test_cashier_can_reassign_a_cancelled_order(self):
+        order = self._order(status=Order.Status.CANCELLED, driver=self.driver_one)
+        DeliveryCancellation.objects.create(
+            order=order, driver=self.driver_one, reason="No se pudo entregar."
+        )
+        self.client.force_login(self.cashier)
+
+        response = self.client.post(
+            reverse("menu:order_assign", args=[order.pk]),
+            {
+                "driver_id": str(self.driver_two.pk),
+                "next": reverse("menu:orders"),
+            },
+        )
+        self.assertRedirects(response, reverse("menu:orders"))
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertEqual(order.delivery_person, self.driver_two)
+
+    def test_driver_actions_show_confirmation_dialogs(self):
+        order = self._order(status=Order.Status.READY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertContains(detail, 'id="pickup-dialog"')
+        self.assertContains(detail, "Sí, marcar como recogido")
+        self.assertContains(detail, "Enviar y liberar pedido")
+
+        self.client.post(reverse("menu:driver_pickup", args=[order.pk]))
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertContains(detail, 'id="deliver-dialog"')
+        self.assertContains(detail, 'id="cancel-dialog"')
+        self.assertContains(detail, "Cancelar pedido")
+
+    def test_delivered_order_no_longer_shows_the_route_link(self):
+        order = self._order(status=Order.Status.ON_THE_WAY, driver=self.driver_one)
+        self.client.force_login(self.driver_one)
+        self.client.post(reverse("menu:driver_deliver", args=[order.pk]))
+
+        detail = self.client.get(reverse("menu:driver_order", args=[order.pk]))
+        self.assertNotContains(detail, "Ver ruta")
+        self.assertContains(detail, "ya fue entregado")
 
     def test_driver_cannot_end_the_shift_with_active_orders(self):
         order = self._order(status=Order.Status.READY, driver=self.driver_one)

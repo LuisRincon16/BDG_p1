@@ -77,6 +77,7 @@ class Order(models.Model):
         READY = "listo_para_despacho", "Listo para despacho"
         ON_THE_WAY = "en_camino", "En camino"
         DELIVERED = "entregado", "Entregado"
+        CANCELLED = "cancelado", "Cancelado"
 
     class PaymentMethod(models.TextChoices):
         CASH = "efectivo", "Efectivo contra entrega"
@@ -186,6 +187,34 @@ class DeliveryRelease(models.Model):
 
     def __str__(self):
         return f"Pedido #{self.order_id} liberado por {self.driver}"
+
+
+class DeliveryCancellation(models.Model):
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="delivery_cancellations",
+        verbose_name="pedido",
+    )
+    driver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="delivery_cancellations",
+        verbose_name="domiciliario",
+    )
+    reason = models.CharField("motivo", max_length=240)
+    evidence = models.ImageField(
+        "evidencia", upload_to="delivery-cancellations/", blank=True
+    )
+    created_at = models.DateTimeField("creado", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "cancelación de entrega"
+        verbose_name_plural = "cancelaciones de entrega"
+
+    def __str__(self):
+        return f"Pedido #{self.order_id} no entregado por {self.driver}"
 
 
 class OrderSectionRead(models.Model):

@@ -658,11 +658,12 @@ a:hover { color: #3a2203; }
 .panel-status-small { min-height: 32px; padding: 0 12px; font-size: 12px; }
 .panel-status-en_camino { background: #f7d38b; }
 .panel-status-entregado { background: #bfe3b8; }
+.panel-status-cancelado { color: #7e2418; background: #f4b8b1; }
 .notification-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; color: #fff; background: #c8281e; font-family: "Barlow", "Segoe UI", Arial, sans-serif; font-size: 11px; font-weight: 800; line-height: 1; }
 .header-with-badge { position: relative; display: inline-flex; align-items: center; }
 .header-with-badge .notification-badge { position: absolute; top: -8px; right: -12px; }
 .panel-tab .notification-badge { position: absolute; top: -10px; right: -6px; }
-.panel-tabs { display: flex; gap: 8px; margin: 0; padding: 12px 10px 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--panel-amber) transparent; }
+.panel-tabs { display: flex; justify-content: center; justify-content: safe center; gap: 8px; margin: 0; padding: 12px 10px 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--panel-amber) transparent; }
 .panel-tabs::-webkit-scrollbar { height: 8px; }
 .panel-tabs::-webkit-scrollbar-track { background: transparent; }
 .panel-tabs::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--panel-amber); }

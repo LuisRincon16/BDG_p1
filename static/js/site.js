@@ -23,6 +23,17 @@ if (modal) {
     modal.addEventListener("close", () => history.replaceState(null, "", modal.dataset.closeUrl));
 }
 
+// Abre y cierra las ventanas de confirmación del domiciliario.
+document.querySelectorAll("[data-open-dialog]").forEach((button) => {
+    button.addEventListener("click", () => {
+        const dialog = document.querySelector(button.dataset.openDialog);
+        if (dialog && !dialog.open) dialog.showModal();
+    });
+});
+document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+    button.addEventListener("click", () => button.closest("dialog")?.close());
+});
+
 const cartForm = document.querySelector("[data-cart-form]");
 const updateButton = cartForm?.querySelector("[data-cart-update]");
 const warning = cartForm?.querySelector("[data-cart-warning]");
