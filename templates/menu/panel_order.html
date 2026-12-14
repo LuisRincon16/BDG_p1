@@ -160,6 +160,7 @@
                 <div><dt>Cliente</dt><dd>{{ order.customer.get_full_name|default:order.customer.email }}</dd></div>
                 <div><dt>Celular</dt><dd>{{ order.contact_phone }}</dd></div>
                 <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+                <div><dt>Estado del pago</dt><dd>{{ order.get_payment_status_display }}</dd></div>
                 <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
                 {% if order.confirmed_at %}
                     <div><dt>Llegó a cocina</dt><dd>{{ order.confirmed_at|date:"j \d\e F, g:i a" }}</dd></div>

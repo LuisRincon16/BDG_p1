@@ -2,6 +2,7 @@ from django import forms
 
 from accounts.forms import clean_address, clean_phone_number
 
+from . import mercadopago
 from .models import Category, Order, Product
 
 
@@ -71,6 +72,13 @@ class CheckoutForm(forms.Form):
             "invalid_choice": "Elige un método de pago de la lista.",
         },
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not mercadopago.is_enabled():
+            self.fields["payment_method"].choices = [
+                (Order.PaymentMethod.CASH, Order.PaymentMethod.CASH.label)
+            ]
 
     def clean_phone(self):
         return clean_phone_number(self.cleaned_data["phone"])

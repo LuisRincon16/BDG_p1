@@ -17,15 +17,18 @@ from .views import (
     driver_shift,
     manage_menu,
     order_approve,
+    order_pay,
     order_assign,
     order_detail,
     order_ready,
     order_tracking,
     orders,
     panel_order,
+    payment_return,
     product_delete,
     product_save,
     product_toggle,
+    payment_webhook,
 )
 
 
@@ -35,6 +38,9 @@ urlpatterns = [
     path("carrito/agregar/<int:product_id>/", add_to_cart, name="add_to_cart"),
     path("carrito/", cart, name="cart"),
     path("pedido/<int:order_id>/", order_detail, name="order_detail"),
+    path("pedido/<int:order_id>/pagar/", order_pay, name="order_pay"),
+    path("pago/retorno/<int:order_id>/", payment_return, name="payment_return"),
+    path("pago/notificaciones/", payment_webhook, name="payment_webhook"),
     path("mis-pedidos/", customer_orders, name="customer_orders"),
     path(
         "mis-pedidos/<int:order_id>/seguimiento/",

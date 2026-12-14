@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 from itertools import groupby
@@ -12,16 +13,18 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Coalesce
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, DRIVER_GROUP, KITCHEN_GROUP
 from accounts.models import DeliveryProfile
 
+from . import mercadopago
 from .dates import selected_date_range
 from .dispatch import assign_order, drivers_queryset
 from .forms import CategoryForm, CheckoutForm, ProductForm
@@ -481,10 +484,14 @@ def cart(request):
     if not (form.is_valid() and quantities_ok):
         return _render_cart(request, lines, form, alert=INCOMPLETE_ORDER_MESSAGE)
 
+    pays_online = form.cleaned_data["payment_method"] == Order.PaymentMethod.ONLINE
     with transaction.atomic():
         order = Order.objects.create(
             customer=request.user,
             payment_method=form.cleaned_data["payment_method"],
+            payment_status=(
+                Order.PaymentStatus.PENDING if pays_online else Order.PaymentStatus.ON_DELIVERY
+            ),
             contact_phone=form.cleaned_data["phone"],
             delivery_address=form.cleaned_data["delivery_address"],
             total=sum(line["subtotal"] for line in lines),
@@ -502,8 +509,74 @@ def cart(request):
         )
     request.session["cart"] = {}
     request.session.pop("cart_notes", None)
+    if pays_online:
+        return _pay_or_back(request, order)
     messages.success(request, "¡Recibimos tu pedido! Te avisaremos cuando esté en preparación.")
     return redirect("menu:order_detail", order_id=order.pk)
+
+
+def _payment_url(request, order):
+    return mercadopago.checkout_url(
+        order,
+        request.build_absolute_uri(reverse("menu:payment_return", args=[order.pk])),
+        request.build_absolute_uri(reverse("menu:payment_webhook")),
+    )
+
+
+def _pay_or_back(request, order):
+    url = _payment_url(request, order)
+    if url:
+        return redirect(url)
+    messages.error(
+        request, "No pudimos conectar con Mercado Pago. Intenta pagar de nuevo en un momento."
+    )
+    return redirect("menu:order_detail", order_id=order.pk)
+
+
+@client_required
+@require_POST
+def order_pay(request, order_id):
+    order = get_object_or_404(Order, pk=order_id, customer=request.user)
+    if not (order.awaiting_payment and mercadopago.is_enabled()):
+        return redirect("menu:order_detail", order_id=order.pk)
+    return _pay_or_back(request, order)
+
+
+@login_required
+def payment_return(request, order_id):
+    order = get_object_or_404(Order, pk=order_id, customer=request.user)
+    payment_id = request.GET.get("payment_id") or request.GET.get("collection_id") or ""
+    if payment_id and order.awaiting_payment:
+        updated = mercadopago.apply_payment(mercadopago.fetch_payment(payment_id))
+        if updated is not None:
+            order = updated
+    if order.payment_status == Order.PaymentStatus.PAID:
+        messages.success(request, "¡Pago aprobado! Recibimos tu pedido y lo enviamos al restaurante.")
+    elif order.payment_status == Order.PaymentStatus.REJECTED:
+        messages.error(request, "El pago no fue aprobado. Puedes intentarlo de nuevo.")
+    else:
+        messages.info(request, "Tu pago aún no está confirmado. Si ya pagaste, actualiza esta página en un momento.")
+    return redirect("menu:order_detail", order_id=order.pk)
+
+
+@csrf_exempt
+@require_POST
+def payment_webhook(request):
+    if not mercadopago.is_enabled():
+        return HttpResponseBadRequest()
+    try:
+        body = json.loads(request.body.decode() or "{}")
+    except (ValueError, UnicodeDecodeError):
+        body = {}
+    kind = request.GET.get("type") or body.get("type") or ""
+    payment_id = request.GET.get("data.id") or (body.get("data") or {}).get("id") or ""
+    if kind != "payment" or not payment_id:
+        return HttpResponse(status=200)
+    payment = mercadopago.fetch_payment(payment_id)
+    if payment is None:
+        return HttpResponse(status=502)
+    mercadopago.apply_payment(payment)
+    return HttpResponse(status=200)
 
 
 @login_required
@@ -511,9 +584,16 @@ def order_detail(request, order_id):
     order = get_object_or_404(
         Order.objects.prefetch_related("items__product"), pk=order_id
     )
-    if order.customer_id != request.user.pk and not _can_see_panel(request.user):
+    if order.customer_id != request.user.pk and not (
+        _can_see_panel(request.user)
+        and Order.visible_to_staff().filter(pk=order.pk).exists()
+    ):
         raise Http404
-    return render(request, "menu/order_detail.html", {"order": order})
+    return render(
+        request,
+        "menu/order_detail.html",
+        {"order": order, "online_payments_enabled": mercadopago.is_enabled()},
+    )
 
 
 @client_required
@@ -602,7 +682,7 @@ def orders(request):
     date_from, date_to = selected_date_range(request)
 
     base = (
-        Order.objects.select_related("customer", "delivery_person")
+        Order.visible_to_staff().select_related("customer", "delivery_person")
         .filter(created_at__date__gte=date_from, created_at__date__lte=date_to)
         .annotate(units=Sum("items__quantity"))
     )
@@ -654,7 +734,7 @@ def orders(request):
 def _kitchen_orders(request):
     mark_section_seen(request.user, "preparacion")
     pending = list(
-        Order.objects.filter(status=Order.Status.PREPARING)
+        Order.visible_to_staff().filter(status=Order.Status.PREPARING)
         .select_related("customer")
         .annotate(units=Sum("items__quantity"))
         .order_by(Coalesce("confirmed_at", "created_at"), "created_at")
@@ -673,7 +753,7 @@ def _kitchen_orders(request):
 @panel_required
 def panel_order(request, order_id):
     order = get_object_or_404(
-        Order.objects.select_related("customer").prefetch_related("items__product"),
+        Order.visible_to_staff().select_related("customer").prefetch_related("items__product"),
         pk=order_id,
     )
     can_authorize = _can_authorize_orders(request.user)
@@ -715,7 +795,7 @@ def panel_order(request, order_id):
 @cashier_required
 @require_POST
 def order_approve(request, order_id):
-    order = get_object_or_404(Order, pk=order_id)
+    order = get_object_or_404(Order.visible_to_staff(), pk=order_id)
     approved = Order.objects.filter(pk=order.pk, status=Order.Status.RECEIVED).update(
         status=Order.Status.PREPARING,
         confirmed_at=timezone.now(),
@@ -733,7 +813,7 @@ def order_approve(request, order_id):
 def order_ready(request, order_id):
     with transaction.atomic():
         order = (
-            Order.objects.select_for_update().filter(pk=order_id).first()
+            Order.visible_to_staff().select_for_update().filter(pk=order_id).first()
         )
         if order is None:
             raise Http404

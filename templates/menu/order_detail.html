@@ -45,6 +45,7 @@
 
     <dl class="order-data">
         <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
+        <div><dt>Estado del pago</dt><dd>{{ order.get_payment_status_display }}</dd></div>
         <div><dt>Celular de contacto</dt><dd>{{ order.contact_phone }}</dd></div>
         <div class="field-wide"><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
         {% if order.notes %}
@@ -53,6 +54,14 @@
         <div><dt>Hecho el</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
     </dl>
 
+    {% if order.awaiting_payment and request.user == order.customer and online_payments_enabled %}
+        <form method="post" action="{% url 'menu:order_pay' order.pk %}">
+            {% csrf_token %}
+            <button class="button button-primary cart-submit" type="submit">
+                {% if order.payment_status == "rechazado" %}Intentar el pago de nuevo{% else %}Pagar ahora{% endif %}
+            </button>
+        </form>
+    {% endif %}
     <div class="cart-actions">
         {% if request.user == order.customer %}
             <a class="button button-primary cart-submit" href="{% url 'menu:customer_orders' %}">Ver mis pedidos</a>

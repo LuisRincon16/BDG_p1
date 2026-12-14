@@ -88,7 +88,11 @@
                 </label>
             {% endfor %}
             {% for error in form.payment_method.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
-            <p class="form-help">Pagas cuando recibas tu pedido.</p>
+            {% if form.payment_method.field.choices|length > 1 %}
+                <p class="form-help">Con efectivo pagas al recibir tu pedido. Con pago en línea te llevamos a Mercado Pago, y el restaurante recibe tu pedido cuando el pago se aprueba.</p>
+            {% else %}
+                <p class="form-help">Pagas cuando recibas tu pedido.</p>
+            {% endif %}
         </section>
 
         <button class="button button-primary cart-submit" type="submit" name="action" value="confirm" data-cart-confirm>Solicitar pedido</button>
