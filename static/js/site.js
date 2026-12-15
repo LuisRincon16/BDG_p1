@@ -158,3 +158,48 @@ if (dateFilter) {
         });
     });
 }
+
+// Agrega al pedido sin recargar la página, para que el scroll no se mueva.
+document.querySelectorAll("form[data-add-to-cart]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = form.querySelector("button[type=submit]");
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(form.action, {
+                method: "POST",
+                body: new FormData(form),
+                headers: { "X-Requested-With": "fetch" },
+                credentials: "same-origin",
+            });
+            if (!response.ok || !(response.headers.get("content-type") || "").includes("json")) {
+                form.submit();
+                return;
+            }
+            const data = await response.json();
+            let box = document.querySelector("[data-toast-box]");
+            if (!box) {
+                box = document.createElement("div");
+                box.className = "toast-box";
+                box.dataset.toastBox = "";
+                box.setAttribute("aria-live", "polite");
+                document.body.appendChild(box);
+            }
+            const toast = document.createElement("p");
+            toast.className = `message ${data.level}`;
+            toast.textContent = data.message;
+            box.replaceChildren(toast);
+            clearTimeout(box.timer);
+            box.timer = setTimeout(() => toast.remove(), 3500);
+            if (data.added) {
+                button.textContent = "Agregado";
+                setTimeout(() => { button.textContent = "Agregar"; }, 1200);
+            }
+        } catch (error) {
+            form.submit();
+            return;
+        }
+        button.disabled = false;
+    });
+});
