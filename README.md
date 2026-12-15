@@ -78,14 +78,14 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 |---|---|---|
 | HU01 | Solicitar pedido | Hecha |
 | HU02 | Generar una comanda | Pendiente |
-| HU03 | Pago en línea | Hecha (Mercado Pago; se activa al configurar la llave) |
+| HU03 | Pago en línea | Hecha (Mercado Pago; probada con credenciales de prueba) |
 | HU04 | Ver menú | Hecha |
 | HU05 | Gestionar menú | Hecha |
 | HU06 | Autorizar el pedido | Hecha |
 | HU07 | Elegir método de pago | Hecha: efectivo o pago en línea |
 | HU08 | Informar pedido en cocina | Hecha |
 | HU09 | Registro de cliente | Hecha |
-| HU10 | Consultar estado de pedido | Parcial: el estado se ve en el detalle del pedido |
+| HU10 | Consultar estado de pedido | Hecha: seguimiento del pedido para el cliente |
 
 Cada historia se desarrolla en su propia rama (`feature/...`), se revisa con las pruebas automáticas y entra a `main` por Pull Request.
 
