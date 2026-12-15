@@ -2300,8 +2300,8 @@ class ComandaTests(TestCase):
         order = self._order(status=Order.Status.PREPARING)
         self.client.force_login(self.kitchen)
         page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
-        self.assertContains(page, "Imprimir factura (PDF)")
-        self.assertContains(page, "Imprimir comanda (PDF)")
+        self.assertContains(page, "Factura (PDF)")
+        self.assertContains(page, "Comanda (PDF)")
 
     def test_browser_tab_shows_the_company_logo(self):
         page = self.client.get(reverse("home"))
@@ -2428,7 +2428,7 @@ class ComandaTests(TestCase):
     def test_panel_shows_buttons_and_orders_page_links_the_day_pdf(self):
         order = self._order(minutes=5)
         page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
-        self.assertContains(page, "Descargar comanda (PDF)")
+        self.assertContains(page, "Comanda (PDF)")
         self.assertContains(page, "Editar comanda")
         self.assertContains(self.client.get(reverse("menu:orders")), "Facturas del día (PDF)")
         early = self._order(minutes=0)
