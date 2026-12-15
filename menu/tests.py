@@ -2378,3 +2378,63 @@ class ComandaTests(TestCase):
         self.assertContains(self.client.get(reverse("menu:orders")), "Comandas del día (PDF)")
         early = self._order(minutes=0)
         self.assertContains(self.client.get(reverse("menu:panel_order", args=[early.pk])), "La comanda se genera a las")
+
+
+class CustomerCancelledOrderTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(category=category, name="Hamburguesa mixta", price=30000)
+        cls.customer = User.objects.create_user(email="cancela@test.local", password="Clave12345!")
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(email="caja5@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+        cls.driver = User.objects.create_user(email="domi5@test.local", password="Clave12345!")
+        cls.driver.groups.add(Group.objects.get(name=DRIVER_GROUP))
+        DeliveryProfile.objects.create(user=cls.driver, en_turno=True)
+
+    def _order(self, **extra):
+        order = Order.objects.create(
+            customer=self.customer, contact_phone="3133954463", delivery_address="Calle 5", total=30000, **extra
+        )
+        OrderItem.objects.create(
+            order=order, product=self.burger, product_name="Hamburguesa mixta", unit_price=30000, quantity=1
+        )
+        return order
+
+    def test_order_cancelled_by_the_customer_cannot_be_assigned(self):
+        self.client.force_login(self.customer)
+        order = self._order()
+        self.client.post(reverse("menu:order_cancel", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertTrue(order.cancelled_by_customer)
+
+        self.client.force_login(self.cashier)
+        response = self.client.post(
+            reverse("menu:order_assign", args=[order.pk]), {"driver_id": self.driver.pk}, follow=True
+        )
+        self.assertContains(response, "El cliente canceló este pedido")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        self.assertIsNone(order.delivery_person)
+
+    def test_cashier_does_not_see_assign_form_for_customer_cancellations(self):
+        order = self._order(status=Order.Status.CANCELLED)
+        self.client.force_login(self.cashier)
+        detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(detail, "El cliente canceló este pedido")
+        self.assertNotContains(detail, "Asignar domiciliario")
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "cancelados"})
+        self.assertContains(listing, "Cancelado por el cliente")
+        self.assertNotContains(listing, "Elegir domiciliario")
+
+    def test_delivery_cancelled_order_can_still_be_reassigned(self):
+        order = self._order(status=Order.Status.CANCELLED, delivery_person=self.driver)
+        self.client.force_login(self.cashier)
+        detail = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(detail, "Asignar domiciliario")
+        self.client.post(reverse("menu:order_assign", args=[order.pk]), {"driver_id": self.driver.pk})
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        self.assertEqual(order.delivery_person, self.driver)

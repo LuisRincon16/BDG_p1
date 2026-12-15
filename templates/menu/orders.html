@@ -122,6 +122,8 @@
                                             {% if cancellation %}
                                                 <span class="driver-release-note">Cancelado por {{ cancellation.driver.get_full_name|default:cancellation.driver.email }}: {{ cancellation.reason }}</span>
                                                 {% if cancellation.evidence %}<a class="driver-release-evidence" href="{{ cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a>{% endif %}
+                                            {% elif order.cancelled_by_customer %}
+                                                <span class="panel-muted-cell">Cancelado por el cliente.</span>
                                             {% else %}
                                                 <span class="panel-muted-cell">Sin motivo registrado.</span>
                                             {% endif %}
@@ -129,7 +131,9 @@
                                     </td>
                                     <td>{{ order.total|pesos }}</td>
                                     <td>
-                                        {% if drivers %}
+                                        {% if order.cancelled_by_customer %}
+                                            <span class="panel-muted-cell">No aplica</span>
+                                        {% elif drivers %}
                                             <form class="panel-inline-form" method="post" action="{% url 'menu:order_assign' order.pk %}">
                                                 {% csrf_token %}
                                                 <input type="hidden" name="next" value="{{ request.get_full_path }}">

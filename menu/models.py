@@ -186,6 +186,11 @@ class Order(models.Model):
         return ""
 
     @property
+    def cancelled_by_customer(self):
+        """Un pedido cancelado que nunca tuvo domiciliario lo canceló el cliente; el que se cancela en la entrega conserva el suyo."""
+        return self.status == self.Status.CANCELLED and self.delivery_person_id is None
+
+    @property
     def comanda_ready(self):
         """La comanda se genera cuando el cliente ya no puede modificar el pedido."""
         if self.status == self.Status.CANCELLED:
