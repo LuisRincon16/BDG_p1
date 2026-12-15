@@ -2,6 +2,8 @@ from django.urls import path
 
 from .views import (
     add_to_cart,
+    cart_change,
+    cart_data,
     order_cancel,
     order_edit,
     cart,
@@ -39,6 +41,8 @@ app_name = "menu"
 urlpatterns = [
     path("carrito/agregar/<int:product_id>/", add_to_cart, name="add_to_cart"),
     path("carrito/", cart, name="cart"),
+    path("carrito/datos/", cart_data, name="cart_data"),
+    path("carrito/cambiar/<int:product_id>/", cart_change, name="cart_change"),
     path("pedido/<int:order_id>/", order_detail, name="order_detail"),
     path("pedido/<int:order_id>/pagar/", order_pay, name="order_pay"),
     path("pedido/<int:order_id>/editar/", order_edit, name="order_edit"),

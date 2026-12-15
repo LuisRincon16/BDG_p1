@@ -25,7 +25,15 @@ def panel_access(request):
     else:
         unread_total = total_unread(user)
 
+    cart = request.session.get("cart", {}) if is_customer else {}
+    cart_count = (
+        sum(q for q in cart.values() if isinstance(q, int) and q > 0)
+        if isinstance(cart, dict)
+        else 0
+    )
+
     return {
+        "cart_count": cart_count,
         "can_manage_menu": user.is_superuser or CASHIER_GROUP in groups,
         "can_prepare_orders": user.is_superuser or KITCHEN_GROUP in groups,
         "can_deliver_orders": user.is_superuser or DRIVER_GROUP in groups,

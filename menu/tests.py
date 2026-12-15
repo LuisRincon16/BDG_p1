@@ -2097,3 +2097,90 @@ class OrderEditTests(TestCase):
         self.assertContains(page, "Editar pedido")
         self.assertContains(page, "Cancelar pedido")
         self.assertContains(page, "hasta las")
+
+
+class CartDrawerTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(category=category, name="Hamburguesa mixta", price=30000)
+        cls.fries = Product.objects.create(category=category, name="Papas", price=8000)
+        cls.customer = User.objects.create_user(email="carrito@test.local", password="Clave12345!")
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(email="caja3@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    def setUp(self):
+        self.client.force_login(self.customer)
+
+    def _fill(self, **quantities):
+        session = self.client.session
+        session["cart"] = {str(self.burger.pk): quantities.get("burger", 2), str(self.fries.pk): quantities.get("fries", 1)}
+        session.save()
+
+    def test_cart_data_lists_items_and_total(self):
+        self._fill()
+        data = self.client.get(reverse("menu:cart_data")).json()
+        self.assertEqual(data["count"], 3)
+        self.assertEqual(data["total"], "$68.000")
+        self.assertEqual([item["name"] for item in data["items"]], ["Hamburguesa mixta", "Papas"])
+        self.assertEqual(data["items"][0]["subtotal"], "$60.000")
+
+    def test_change_increase_decrease_and_remove(self):
+        self._fill()
+        url = reverse("menu:cart_change", args=[self.burger.pk])
+        data = self.client.post(url, {"action": "inc"}).json()
+        self.assertEqual(data["count"], 4)
+        self.assertEqual(data["total"], "$98.000")
+        data = self.client.post(url, {"action": "dec"}).json()
+        self.assertEqual(data["count"], 3)
+        data = self.client.post(url, {"action": "remove"}).json()
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(self.client.session["cart"], {str(self.fries.pk): 1})
+
+    def test_decrease_never_goes_below_one_and_increase_stops_at_max(self):
+        self._fill(burger=1, fries=10)
+        data = self.client.post(reverse("menu:cart_change", args=[self.burger.pk]), {"action": "dec"}).json()
+        self.assertEqual(self.client.session["cart"][str(self.burger.pk)], 1)
+        data = self.client.post(reverse("menu:cart_change", args=[self.fries.pk]), {"action": "inc"}).json()
+        self.assertEqual(self.client.session["cart"][str(self.fries.pk)], 10)
+        self.assertIn("máximo", data["message"])
+
+    def test_change_ignores_products_not_in_the_cart(self):
+        self._fill()
+        response = self.client.post(reverse("menu:cart_change", args=[99999]), {"action": "inc"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 3)
+
+    def test_only_customers_can_use_the_cart_endpoints(self):
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(reverse("menu:cart_data")).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse("menu:cart_change", args=[self.burger.pk]), {"action": "inc"}).status_code, 403
+        )
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("menu:cart_data")).status_code, 302)
+        self.assertEqual(self.client.post(reverse("menu:cart_change", args=[self.burger.pk])).status_code, 302)
+
+    def test_change_requires_post(self):
+        self.assertEqual(self.client.get(reverse("menu:cart_change", args=[self.burger.pk])).status_code, 405)
+
+    def test_add_without_reload_returns_the_cart(self):
+        data = self.client.post(
+            reverse("menu:add_to_cart", args=[self.burger.pk]), headers={"X-Requested-With": "fetch"}
+        ).json()
+        self.assertEqual(data["cart"]["count"], 1)
+        self.assertEqual(data["cart"]["total"], "$30.000")
+
+    def test_drawer_and_header_link_show_for_customers_only(self):
+        self._fill()
+        page = self.client.get(reverse("home"))
+        self.assertContains(page, "data-cart-drawer")
+        self.assertContains(page, "Carrito")
+        self.assertNotContains(page, "Mi pedido")
+        self.assertNotContains(self.client.get(reverse("menu:cart")), "data-cart-drawer")
+        self.client.force_login(self.cashier)
+        self.assertNotContains(self.client.get(reverse("home")), "data-cart-drawer")
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("home")), "data-cart-drawer")

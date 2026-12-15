@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% load pesos %}
 
-{% block title %}Mi pedido · Burger Dog Grill{% endblock %}
+{% block title %}Carrito · Burger Dog Grill{% endblock %}
 
 {% block content %}
 <nav class="order-steps" aria-label="Pasos del pedido">
     <ol>
         <li class="is-done"><span class="step-number" aria-hidden="true">✓</span><a href="{% url 'home' %}">Menú</a></li>
-        <li class="is-current" aria-current="step"><span class="step-number">2</span> Mi pedido</li>
+        <li class="is-current" aria-current="step"><span class="step-number">2</span> Carrito</li>
         <li><span class="step-number">3</span> Resumen</li>
     </ol>
 </nav>
@@ -16,7 +16,7 @@
     <div class="cart-heading">
         <div>
             <p class="eyebrow">Burger Dog Grill</p>
-            <h1 id="page-title">Mi pedido</h1>
+            <h1 id="page-title">Carrito</h1>
         </div>
         <a class="back-menu-link" href="{% url 'home' %}">← Seguir pidiendo</a>
     </div>

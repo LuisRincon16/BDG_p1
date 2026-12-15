@@ -28,6 +28,7 @@ from . import mercadopago
 from .dates import selected_date_range
 from .dispatch import assign_order, drivers_queryset
 from .forms import CategoryForm, CheckoutForm, OrderEditForm, ProductForm
+from .templatetags.pesos import pesos
 from .models import (
     Category,
     DeliveryCancellation,
@@ -272,7 +273,9 @@ def add_to_cart(request, product_id):
 
     def respond(level, text, added=False):
         if ajax:
-            return JsonResponse({"level": level, "message": text, "added": added})
+            return JsonResponse(
+                {"level": level, "message": text, "added": added, "cart": _cart_payload(request)}
+            )
         getattr(messages, level)(request, text)
         return redirect(back_url)
 
@@ -297,6 +300,65 @@ def add_to_cart(request, product_id):
     cart[product_key] = quantity + 1
     request.session["cart"] = cart
     return respond("success", f"Agregamos {product.name} a tu pedido.", added=True)
+
+
+def _cart_payload(request):
+    """Estado del carrito para el panel lateral (JSON)."""
+    lines = _cart_lines(request)
+    items = [
+        {
+            "key": str(line["product"].pk),
+            "name": line["product"].name,
+            "unit_price": pesos(line["unit_price"]),
+            "quantity": line["quantity"],
+            "subtotal": pesos(line["subtotal"]),
+            "notes": line["notes"],
+            "can_increase": line["quantity"] < MAX_QUANTITY,
+            "can_decrease": line["quantity"] > 1,
+        }
+        for line in lines
+    ]
+    total = sum((line["subtotal"] for line in lines), start=Decimal(0))
+    return {
+        "items": items,
+        "count": sum(item["quantity"] for item in items),
+        "total": pesos(total),
+        "max_quantity": MAX_QUANTITY,
+    }
+
+
+@client_required
+@require_GET
+def cart_data(request):
+    _sync_cart(request)
+    return JsonResponse(_cart_payload(request))
+
+
+@client_required
+@require_POST
+def cart_change(request, product_id):
+    _sync_cart(request)
+    cart = _session_cart(request)
+    key = str(product_id)
+    message = ""
+    if key in cart:
+        action = request.POST.get("action", "")
+        quantity = cart[key]
+        if action == "inc":
+            if quantity >= MAX_QUANTITY:
+                message = "Ya agregaste el máximo permitido de este producto."
+            else:
+                cart[key] = quantity + 1
+        elif action == "dec":
+            if quantity > 1:
+                cart[key] = quantity - 1
+        elif action == "remove":
+            cart.pop(key)
+            notes = _session_cart_notes(request)
+            if notes.pop(key, None) is not None:
+                request.session["cart_notes"] = notes
+        request.session["cart"] = cart
+    return JsonResponse({**_cart_payload(request), "message": message})
 
 
 def _session_cart(request):
