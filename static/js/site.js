@@ -192,6 +192,7 @@ document.querySelectorAll("form[data-add-to-cart]").forEach((form) => {
             box.replaceChildren(toast);
             clearTimeout(box.timer);
             box.timer = setTimeout(() => toast.remove(), 3500);
+            if (data.cart && window.bdgCart) window.bdgCart.render(data.cart);
             if (data.added) {
                 button.textContent = "Agregado";
                 setTimeout(() => { button.textContent = "Agregar"; }, 1200);
@@ -203,3 +204,134 @@ document.querySelectorAll("form[data-add-to-cart]").forEach((form) => {
         button.disabled = false;
     });
 });
+
+// Panel lateral del carrito: se actualiza en vivo, sin recargar la página.
+(() => {
+    const drawer = document.querySelector("[data-cart-drawer]");
+    const toggles = document.querySelectorAll("[data-cart-toggle]");
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+
+    const setCount = (count) => {
+        document.querySelectorAll("[data-cart-count]").forEach((node) => { node.textContent = count; });
+        document.querySelectorAll("[data-cart-badge]").forEach((node) => { node.hidden = !count; });
+    };
+
+    if (!drawer) {
+        window.bdgCart = { render: (cart) => setCount(cart.count) };
+        return;
+    }
+
+    const backdrop = document.querySelector("[data-cart-backdrop]");
+    const body = drawer.querySelector("[data-cart-body]");
+    const foot = drawer.querySelector("[data-cart-foot]");
+    const totalNode = drawer.querySelector("[data-cart-total]");
+    let busy = false;
+
+    const element = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    };
+
+    const stepButton = (label, text, action, key, disabled) => {
+        const button = element("button", "", text);
+        button.type = "button";
+        button.setAttribute("aria-label", label);
+        button.dataset.cartAction = action;
+        button.dataset.key = key;
+        button.disabled = disabled;
+        return button;
+    };
+
+    const render = (cart) => {
+        setCount(cart.count);
+        body.replaceChildren();
+        foot.hidden = cart.items.length === 0;
+        if (!cart.items.length) {
+            body.append(element("p", "cart-drawer-empty", "Tu carrito está vacío. Agrega productos desde el menú."));
+            return;
+        }
+        const list = element("ul", "cart-drawer-list");
+        cart.items.forEach((item) => {
+            const row = element("li", "cart-drawer-item");
+            const top = element("div", "cart-drawer-item-top");
+            top.append(element("span", "cart-drawer-item-name", item.name), element("strong", "", item.subtotal));
+            row.append(top);
+            if (item.notes) row.append(element("span", "cart-drawer-item-note", item.notes));
+            const bottom = element("div", "cart-drawer-item-bottom");
+            const stepper = element("div", "cart-stepper");
+            const quantity = element("output", "", String(item.quantity));
+            stepper.append(
+                stepButton(`Quitar una unidad de ${item.name}`, "−", "dec", item.key, !item.can_decrease),
+                quantity,
+                stepButton(`Agregar una unidad de ${item.name}`, "+", "inc", item.key, !item.can_increase),
+            );
+            const remove = element("button", "button button-quiet", "Quitar");
+            remove.type = "button";
+            remove.dataset.cartAction = "remove";
+            remove.dataset.key = item.key;
+            bottom.append(stepper, element("span", "form-help", `${item.unit_price} c/u`), remove);
+            row.append(bottom);
+            list.append(row);
+        });
+        body.append(list);
+        totalNode.textContent = cart.total;
+    };
+    window.bdgCart = { render };
+
+    const open = async () => {
+        drawer.hidden = false;
+        backdrop.hidden = false;
+        drawer.setAttribute("aria-hidden", "false");
+        document.body.classList.add("cart-drawer-open");
+        requestAnimationFrame(() => drawer.classList.add("is-open"));
+        drawer.querySelector("[data-cart-close]").focus();
+        try {
+            const response = await fetch(drawer.dataset.cartUrl, { credentials: "same-origin" });
+            if (response.ok) render(await response.json());
+        } catch (error) {
+            window.location.href = drawer.dataset.checkoutUrl;
+        }
+    };
+
+    const close = () => {
+        drawer.classList.remove("is-open");
+        drawer.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("cart-drawer-open");
+        backdrop.hidden = true;
+        setTimeout(() => { if (!drawer.classList.contains("is-open")) drawer.hidden = true; }, 260);
+    };
+
+    toggles.forEach((link) => link.addEventListener("click", (event) => {
+        event.preventDefault();
+        open();
+        link.focus({ preventScroll: true });
+    }));
+    drawer.querySelector("[data-cart-close]").addEventListener("click", close);
+    backdrop.addEventListener("click", close);
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && drawer.classList.contains("is-open")) close();
+    });
+
+    body.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-cart-action]");
+        if (!button || busy || button.disabled) return;
+        busy = true;
+        try {
+            const url = drawer.dataset.changeUrl.replace(/0\/$/, `${button.dataset.key}/`);
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "X-CSRFToken": csrf, "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({ action: button.dataset.cartAction }),
+                credentials: "same-origin",
+            });
+            if (response.ok) render(await response.json());
+            else window.location.href = drawer.dataset.checkoutUrl;
+        } catch (error) {
+            window.location.href = drawer.dataset.checkoutUrl;
+        } finally {
+            busy = false;
+        }
+    });
+})();

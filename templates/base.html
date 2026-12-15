@@ -7,8 +7,8 @@
     <meta name="theme-color" content="#1a1410">
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}Burger Dog Grill{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=44">
-    <script src="{% static 'js/site.js' %}?v=9" defer></script>
+    <link rel="stylesheet" href="{% static 'css/site.css' %}?v=45">
+    <script src="{% static 'js/site.js' %}?v=10" defer></script>
     {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -21,6 +21,7 @@
         <nav class="header-nav" aria-label="Navegación principal">
             <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Menú</a>
             {% if is_customer %}
+                <a class="header-with-badge" href="{% url 'menu:cart' %}" data-cart-toggle>Carrito<span class="notification-badge" aria-hidden="true" data-cart-badge{% if not cart_count %} hidden{% endif %}><span data-cart-count>{{ cart_count }}</span></span></a>
                 <a class="header-with-badge" href="{% url 'menu:customer_orders' %}"{% if request.resolver_match.url_name == 'customer_orders' %} aria-current="page"{% endif %}>Mis pedidos{% if panel_unread_total %}<span class="notification-badge" aria-hidden="true">{% if panel_unread_total > 9 %}9+{% else %}{{ panel_unread_total }}{% endif %}</span><span class="visually-hidden">{{ panel_unread_total }} novedades sin leer</span>{% endif %}</a>
             {% endif %}
             {% if can_manage_menu or can_prepare_orders %}
@@ -47,6 +48,21 @@
         {% block content %}{% endblock %}
     </main>
     {% endblock %}
+
+    {% if is_customer and request.resolver_match.url_name != 'cart' %}
+    <div class="cart-drawer-backdrop" data-cart-backdrop hidden></div>
+    <aside class="cart-drawer" id="cart-drawer" data-cart-drawer data-cart-url="{% url 'menu:cart_data' %}" data-change-url="{% url 'menu:cart_change' 0 %}" data-checkout-url="{% url 'menu:cart' %}" aria-label="Carrito" aria-hidden="true" hidden>
+        <div class="cart-drawer-head">
+            <h2>Carrito</h2>
+            <button class="button button-quiet" type="button" data-cart-close aria-label="Cerrar el carrito">Cerrar ✕</button>
+        </div>
+        <div class="cart-drawer-body" data-cart-body aria-live="polite"></div>
+        <div class="cart-drawer-foot" data-cart-foot hidden>
+            <p class="cart-drawer-total"><span>Total</span> <strong data-cart-total></strong></p>
+            <a class="button button-primary cart-submit" href="{% url 'menu:cart' %}">Continuar con el pedido</a>
+        </div>
+    </aside>
+    {% endif %}
 
     {% block footer %}
     <footer class="site-footer">

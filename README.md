@@ -137,6 +137,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/menu/carrito/` | Clientes | Carrito y confirmación del pedido |
 | `/menu/pedido/<id>/` | Dueño del pedido y personal | Resumen y estado |
 | `/menu/pedido/<id>/pagar/` | Dueño del pedido | Lleva a Mercado Pago para pagar o reintentar el pago |
+| `/menu/carrito/datos/` y `/menu/carrito/cambiar/<id>/` | Cliente | Datos del carrito en JSON y cambio de cantidades para el panel lateral |
 | `/menu/pedido/<id>/editar/` | Dueño del pedido | Cambia dirección, cantidades y especificaciones (3 minutos, estado «Recibido») |
 | `/menu/pedido/<id>/cancelar/` | Dueño del pedido | Cancela el pedido (3 minutos, estado «Recibido») |
 | `/menu/pago/retorno/<id>/` | Dueño del pedido | A donde vuelve el cliente desde Mercado Pago |
@@ -149,7 +150,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 145 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 153 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 python manage.py test

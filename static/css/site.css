@@ -753,3 +753,27 @@ a:hover { color: #3a2203; }
 
 .toast-box { position: fixed; right: 16px; bottom: 16px; left: 16px; z-index: 10; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
 .toast-box .message { max-width: 480px; border: 2px solid var(--ink); box-shadow: 0 8px 24px rgb(26 20 16 / 18%); font-weight: 600; }
+
+.cart-drawer-backdrop { position: fixed; inset: 0; z-index: 30; background: rgb(26 20 16 / 45%); }
+.cart-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 31; display: flex; flex-direction: column; width: min(420px, 100%); background: var(--paper); box-shadow: -8px 0 28px rgb(26 20 16 / 22%); transform: translateX(100%); transition: transform .25s ease; }
+.cart-drawer[hidden] { display: none; }
+.cart-drawer.is-open { transform: translateX(0); }
+.cart-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.cart-drawer-head h2 { margin: 0; font-family: var(--display); font-size: 26px; font-weight: 400; text-transform: uppercase; }
+.cart-drawer-body { flex: 1; min-height: 0; padding: 12px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.cart-drawer-empty { margin: 32px 0; color: var(--muted); text-align: center; }
+.cart-drawer-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cart-drawer-item { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.cart-drawer-item-top { display: flex; justify-content: space-between; gap: 10px; }
+.cart-drawer-item-name { font-weight: 700; }
+.cart-drawer-item-note { color: var(--muted); font-size: 13px; }
+.cart-drawer-item-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cart-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.cart-stepper button { width: 36px; height: 36px; border: 1px solid var(--field-line); border-radius: 8px; color: var(--ink); background: var(--paper); font-size: 18px; font-weight: 700; cursor: pointer; }
+.cart-stepper button:disabled { opacity: .4; cursor: not-allowed; }
+.cart-stepper output { min-width: 32px; text-align: center; font-weight: 700; }
+.cart-drawer-foot { display: grid; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--cream); }
+.cart-drawer-foot[hidden] { display: none; }
+.cart-drawer-total { display: flex; justify-content: space-between; margin: 0; font-size: 18px; }
+body.cart-drawer-open { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .cart-drawer { transition: none; } }
