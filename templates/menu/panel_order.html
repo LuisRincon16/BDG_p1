@@ -162,6 +162,9 @@
                 <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
                 <div><dt>Estado del pago</dt><dd>{{ order.get_payment_status_display }}</dd></div>
                 <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
+                {% if order.comanda_edited_at %}
+                    <div><dt>Comanda modificada</dt><dd>{{ order.comanda_edited_at|date:"j \d\e F, g:i a" }} por el cajero.</dd></div>
+                {% endif %}
                 {% if order.edited_at %}
                     <div><dt>Editado por el cliente</dt><dd>{{ order.edited_at|date:"j \d\e F, g:i a" }}. Revisa los productos y la dirección: cambiaron.</dd></div>
                 {% endif %}
@@ -180,6 +183,19 @@
                 <div class="field-wide"><dt>Dirección de entrega</dt><dd>{{ order.delivery_address }}</dd></div>
             </dl>
         </section>
+
+        {% if can_authorize and order.status != "cancelado" %}
+            <div class="panel-heading-actions">
+                {% if order.comanda_ready %}
+                    <a class="panel-button panel-button-outline" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Descargar comanda (PDF)</a>
+                    {% if order.status == "recibido" and order.payment_method == "efectivo" %}
+                        <a class="panel-button panel-button-outline" href="{% url 'menu:panel_order_edit' order.pk %}">Editar comanda</a>
+                    {% endif %}
+                {% else %}
+                    <p class="panel-order-hint">La comanda se genera a las {{ order.edit_deadline|date:"g:i a" }}, cuando el cliente ya no puede modificar el pedido.</p>
+                {% endif %}
+            </div>
+        {% endif %}
 
         {% if order.status == "recibido" %}
             {% if can_authorize %}

@@ -51,6 +51,9 @@
         {% if order.notes %}
             <div class="field-wide"><dt>Especificaciones</dt><dd>{{ order.notes|linebreaksbr }}</dd></div>
         {% endif %}
+        {% if order.comanda_edited_at %}
+            <div class="field-wide"><dt>Ajuste del restaurante</dt><dd>El cajero ajustó tu pedido el {{ order.comanda_edited_at|date:"j \d\e F, g:i a" }}. Revisa los productos y el total.</dd></div>
+        {% endif %}
         <div><dt>Hecho el</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
     </dl>
 

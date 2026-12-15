@@ -10,6 +10,9 @@
     </div>
     {% url 'menu:orders' as date_filter_action %}
     {% include "menu/date_filter.html" with filter_action=date_filter_action %}
+    {% if can_manage_menu %}
+        <a class="panel-button panel-button-outline" href="{% url 'menu:comandas_day' %}?desde={{ date_from|date:'Y-m-d' }}&amp;hasta={{ date_to|date:'Y-m-d' }}" target="_blank" rel="noopener">Comandas del día (PDF)</a>
+    {% endif %}
 </div>
 
 <nav class="panel-tabs" aria-label="Secciones de pedidos">

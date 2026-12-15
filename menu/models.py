@@ -140,6 +140,7 @@ class Order(models.Model):
     confirmed_at = models.DateTimeField("confirmado por el cajero", null=True, blank=True)
     ready_at = models.DateTimeField("listo para despacho", null=True, blank=True)
     edited_at = models.DateTimeField("editado por el cliente", null=True, blank=True)
+    comanda_edited_at = models.DateTimeField("comanda modificada por el cajero", null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -183,6 +184,13 @@ class Order(models.Model):
                 "así que ya no se puede modificar."
             )
         return ""
+
+    @property
+    def comanda_ready(self):
+        """La comanda se genera cuando el cliente ya no puede modificar el pedido."""
+        if self.status == self.Status.CANCELLED:
+            return False
+        return self.status != self.Status.RECEIVED or timezone.now() > self.edit_deadline
 
     @property
     def customer_can_modify(self):
