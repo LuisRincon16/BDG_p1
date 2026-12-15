@@ -162,6 +162,9 @@
                 <div><dt>Método de pago</dt><dd>{{ order.get_payment_method_display }}</dd></div>
                 <div><dt>Estado del pago</dt><dd>{{ order.get_payment_status_display }}</dd></div>
                 <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
+                {% if order.edited_at %}
+                    <div><dt>Editado por el cliente</dt><dd>{{ order.edited_at|date:"j \d\e F, g:i a" }}. Revisa los productos y la dirección: cambiaron.</dd></div>
+                {% endif %}
                 {% if order.confirmed_at %}
                     <div><dt>Llegó a cocina</dt><dd>{{ order.confirmed_at|date:"j \d\e F, g:i a" }}</dd></div>
                 {% endif %}

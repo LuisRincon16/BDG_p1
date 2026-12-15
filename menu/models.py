@@ -1,8 +1,14 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
+
+
+EDIT_WINDOW = timedelta(minutes=3)
+EDIT_WINDOW_MINUTES = 3
 
 
 class Category(models.Model):
@@ -133,6 +139,7 @@ class Order(models.Model):
     created_at = models.DateTimeField("creado", auto_now_add=True)
     confirmed_at = models.DateTimeField("confirmado por el cajero", null=True, blank=True)
     ready_at = models.DateTimeField("listo para despacho", null=True, blank=True)
+    edited_at = models.DateTimeField("editado por el cliente", null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -153,6 +160,33 @@ class Order(models.Model):
             payment_method=cls.PaymentMethod.ONLINE,
             payment_status__in=[cls.PaymentStatus.PENDING, cls.PaymentStatus.REJECTED],
         )
+
+    @property
+    def edit_deadline(self):
+        return self.created_at + EDIT_WINDOW
+
+    @property
+    def modify_block_reason(self):
+        """Por qué el cliente ya no puede editar ni cancelar; vacío si todavía puede."""
+        if self.status == self.Status.CANCELLED:
+            return "Este pedido ya está cancelado."
+        if self.status != self.Status.RECEIVED:
+            return "Tu pedido ya está en preparación o más adelante, así que ya no se puede modificar."
+        if self.payment_method != self.PaymentMethod.CASH:
+            return (
+                "Los pedidos con pago en línea no se pueden modificar desde la página. "
+                "Comunícate con el restaurante."
+            )
+        if timezone.now() > self.edit_deadline:
+            return (
+                f"Pasaron más de {EDIT_WINDOW_MINUTES} minutos desde que enviaste el pedido, "
+                "así que ya no se puede modificar."
+            )
+        return ""
+
+    @property
+    def customer_can_modify(self):
+        return not self.modify_block_reason
 
     @property
     def awaiting_payment(self):
