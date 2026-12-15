@@ -154,7 +154,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 171 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 176 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 pip install -r requirements-dev.txt
@@ -174,6 +174,12 @@ Supabase pausa los proyectos gratuitos tras 7 días sin actividad. Un flujo de G
 - Un pedido pagado en línea solo aparece al cajero y a la cocina cuando el pago está aprobado. Si el pago se rechaza, el cliente puede reintentarlo desde su pedido.
 - Variable en Render: `MERCADOPAGO_ACCESS_TOKEN`. Sin ella la opción de pago en línea no aparece y el sistema solo ofrece efectivo.
 - Con las credenciales de prueba de Mercado Pago no se mueve dinero real.
+
+### Modo demostración
+
+- Se activa con la variable `DEMO_CLIENT_PASSWORD` en Render. Sin ella, nada de esto existe.
+- Al desplegar, `python manage.py crear_demo` crea la cuenta `cliente.demo@burgerdog.test` con esa clave y una dirección de prueba en Garzón.
+- En la pantalla del domiciliario aparece el botón "Simular recorrido": envía una ruta fija de ejemplo cada 3 segundos por el mismo flujo de ubicación real, y el cliente ve moverse el punto en su mapa.
 
 ## Despliegue
 

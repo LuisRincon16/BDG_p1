@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from accounts.constants import (
     CASHIER_GROUP,
     CLIENT_GROUP,
@@ -33,6 +35,7 @@ def panel_access(request):
     )
 
     return {
+        "demo_mode": settings.DEMO_MODE,
         "cart_count": cart_count,
         "can_manage_menu": user.is_superuser or CASHIER_GROUP in groups,
         "can_prepare_orders": user.is_superuser or KITCHEN_GROUP in groups,

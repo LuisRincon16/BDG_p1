@@ -209,3 +209,5 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
 
 MERCADOPAGO_ACCESS_TOKEN = os.environ.get("MERCADOPAGO_ACCESS_TOKEN", "").strip()
+
+DEMO_MODE = bool(os.environ.get("DEMO_CLIENT_PASSWORD", "").strip())
