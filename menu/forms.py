@@ -85,3 +85,24 @@ class CheckoutForm(forms.Form):
 
     def clean_delivery_address(self):
         return clean_address(self.cleaned_data["delivery_address"])
+
+
+class OrderEditForm(forms.Form):
+    phone = forms.CharField(
+        label="Celular de contacto",
+        max_length=24,
+        error_messages={"required": "Escribe tu número de celular."},
+        widget=forms.TelInput(attrs={"autocomplete": "tel"}),
+    )
+    delivery_address = forms.CharField(
+        label="Dirección de entrega",
+        max_length=240,
+        error_messages={"required": "Escribe la dirección donde quieres recibir tu pedido."},
+        widget=forms.TextInput(attrs={"autocomplete": "street-address"}),
+    )
+
+    def clean_phone(self):
+        return clean_phone_number(self.cleaned_data["phone"])
+
+    def clean_delivery_address(self):
+        return clean_address(self.cleaned_data["delivery_address"])

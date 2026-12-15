@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load pesos %}
+
+{% block title %}Editar pedido #{{ order.pk }} · Burger Dog Grill{% endblock %}
+
+{% block content %}
+<section class="cart" aria-labelledby="page-title">
+    <div class="cart-heading">
+        <div>
+            <p class="eyebrow">Editar pedido</p>
+            <h1 id="page-title">Pedido #{{ order.pk }}</h1>
+        </div>
+        <a class="back-menu-link" href="{% url 'menu:order_detail' order.pk %}">← Volver al pedido</a>
+    </div>
+
+    <p class="form-help">Puedes hacer cambios hasta las {{ order.edit_deadline|date:"g:i a" }}, mientras el pedido esté en estado «Recibido».</p>
+
+    {% if alert %}<div class="form-alert" role="alert"><p>{{ alert }}</p></div>{% endif %}
+
+    <form method="post" class="cart-form" novalidate>
+        {% csrf_token %}
+        <ul class="cart-list" aria-label="Productos del pedido" tabindex="0">
+            {% for item in items %}
+                <li class="cart-line{% if item.error %} has-error{% endif %}">
+                    <div class="cart-line-product">
+                        <div class="cart-line-info">
+                            <h2>{{ item.product_name }}</h2>
+                            <p>{{ item.unit_price|pesos }} c/u</p>
+                        </div>
+                    </div>
+                    <div class="cart-line-qty">
+                        <label for="qty-{{ item.pk }}">Cantidad</label>
+                        <input id="qty-{{ item.pk }}" type="number" name="qty-{{ item.pk }}" value="{{ item.input }}" min="1" max="{{ max_quantity }}" inputmode="numeric">
+                    </div>
+                    <label class="cart-payment-option" for="remove-{{ item.pk }}">
+                        <input id="remove-{{ item.pk }}" type="checkbox" name="remove-{{ item.pk }}" value="1"{% if item.removed %} checked{% endif %}>
+                        <span>Quitar</span>
+                    </label>
+                    <div class="cart-line-notes">
+                        <label for="note-{{ item.pk }}">Especificaciones (opcional)</label>
+                        <input id="note-{{ item.pk }}" type="text" name="note-{{ item.pk }}" value="{{ item.notes }}" maxlength="{{ max_notes }}" placeholder="Ej.: sin cebolla, salsa aparte.">
+                    </div>
+                    {% if item.error %}<p class="field-error">{{ item.error }}</p>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+
+        <section class="cart-section" aria-labelledby="delivery-title">
+            <h2 id="delivery-title">Entrega</h2>
+            <div class="form-grid">
+                {% include "includes/form_field.html" with field=form.phone %}
+                {% include "includes/form_field.html" with field=form.delivery_address %}
+            </div>
+        </section>
+
+        <p class="form-help">El total se recalcula al guardar. Se paga al recibir el pedido.</p>
+        <button class="button button-primary cart-submit" type="submit">Guardar cambios</button>
+    </form>
+</section>
+{% endblock %}

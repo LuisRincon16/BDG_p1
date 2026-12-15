@@ -1944,3 +1944,156 @@ class OnlinePaymentTests(TestCase):
         self.client.force_login(other)
         self.assertEqual(self.client.post(reverse("menu:order_pay", args=[order.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse("menu:payment_return", args=[order.pk])).status_code, 404)
+
+
+class OrderEditTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(category=category, name="Hamburguesa mixta", price=30000)
+        cls.fries = Product.objects.create(category=category, name="Papas", price=8000)
+        cls.customer = User.objects.create_user(email="edita@test.local", password="Clave12345!")
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.other = User.objects.create_user(email="otro@test.local", password="Clave12345!")
+        cls.other.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(email="caja2@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+
+    def setUp(self):
+        self.client.force_login(self.customer)
+
+    def _order(self, **extra):
+        order = Order.objects.create(
+            customer=self.customer,
+            contact_phone="3133954463",
+            delivery_address="Calle 5 # 10-20",
+            total=38000,
+            **extra,
+        )
+        self.burger_item = OrderItem.objects.create(
+            order=order, product=self.burger, product_name="Hamburguesa mixta",
+            unit_price=30000, quantity=1,
+        )
+        self.fries_item = OrderItem.objects.create(
+            order=order, product=self.fries, product_name="Papas", unit_price=8000, quantity=1,
+        )
+        return order
+
+    def _age(self, order, minutes):
+        Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
+
+    def _payload(self, **over):
+        data = {
+            "phone": "3133954463",
+            "delivery_address": "Carrera 7 # 4-10",
+            f"qty-{self.burger_item.pk}": "2",
+            f"note-{self.burger_item.pk}": "sin cebolla",
+            f"qty-{self.fries_item.pk}": "1",
+            f"note-{self.fries_item.pk}": "",
+        }
+        data.update(over)
+        return data
+
+    def test_edit_updates_order_total_and_notifies_cashier(self):
+        order = self._order()
+        response = self.client.post(reverse("menu:order_edit", args=[order.pk]), self._payload())
+        self.assertRedirects(response, reverse("menu:order_detail", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.delivery_address, "Carrera 7 # 4-10")
+        self.assertEqual(order.total, 68000)
+        self.assertIsNotNone(order.edited_at)
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+        self.burger_item.refresh_from_db()
+        self.assertEqual((self.burger_item.quantity, self.burger_item.notes), (2, "sin cebolla"))
+        self.client.force_login(self.cashier)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Editado por el cliente")
+        self.assertContains(page, "Carrera 7 # 4-10")
+
+    def test_edit_can_remove_a_product(self):
+        order = self._order()
+        self.client.post(
+            reverse("menu:order_edit", args=[order.pk]),
+            self._payload(**{f"remove-{self.fries_item.pk}": "1"}),
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.total, 60000)
+        self.assertEqual(order.items.count(), 1)
+
+    def test_edit_needs_at_least_one_product_and_valid_quantities(self):
+        order = self._order()
+        url = reverse("menu:order_edit", args=[order.pk])
+        response = self.client.post(
+            url,
+            self._payload(**{
+                f"remove-{self.burger_item.pk}": "1",
+                f"remove-{self.fries_item.pk}": "1",
+            }),
+        )
+        self.assertContains(response, "al menos un producto")
+        response = self.client.post(url, self._payload(**{f"qty-{self.burger_item.pk}": "99"}))
+        self.assertContains(response, "entre 1 y")
+        response = self.client.post(url, self._payload(delivery_address=""))
+        self.assertContains(response, "Escribe la dirección")
+        order.refresh_from_db()
+        self.assertEqual(order.total, 38000)
+        self.assertEqual(order.items.count(), 2)
+        self.assertIsNone(order.edited_at)
+
+    def test_cancel_within_three_minutes(self):
+        order = self._order()
+        response = self.client.post(reverse("menu:order_cancel", args=[order.pk]), follow=True)
+        self.assertContains(response, "Cancelamos tu pedido")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        self.client.force_login(self.cashier)
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "cancelados"})
+        self.assertContains(listing, f"#{order.pk}")
+
+    def test_blocked_after_three_minutes(self):
+        order = self._order()
+        self._age(order, 4)
+        for name in ("menu:order_edit", "menu:order_cancel"):
+            response = self.client.post(reverse(name, args=[order.pk]), self._payload(), follow=True)
+            self.assertContains(response, "ya no se puede modificar")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+        self.assertIsNone(order.edited_at)
+        self.assertEqual(self.client.get(reverse("menu:order_edit", args=[order.pk]), follow=True).status_code, 200)
+
+    def test_blocked_once_in_preparation(self):
+        order = self._order(status=Order.Status.PREPARING)
+        for name in ("menu:order_edit", "menu:order_cancel"):
+            response = self.client.post(reverse(name, args=[order.pk]), self._payload(), follow=True)
+            self.assertContains(response, "ya no se puede modificar")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
+        self.assertEqual(order.total, 38000)
+
+    def test_online_orders_cannot_be_changed_here(self):
+        order = self._order(
+            payment_method=Order.PaymentMethod.ONLINE,
+            payment_status=Order.PaymentStatus.PAID,
+        )
+        response = self.client.post(reverse("menu:order_cancel", args=[order.pk]), follow=True)
+        self.assertContains(response, "pago en línea no se pueden modificar")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+
+    def test_only_the_owner_can_edit_or_cancel(self):
+        order = self._order()
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(reverse("menu:order_edit", args=[order.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("menu:order_cancel", args=[order.pk])).status_code, 404)
+        self.client.force_login(self.cashier)
+        self.assertNotEqual(self.client.post(reverse("menu:order_cancel", args=[order.pk])).status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+
+    def test_detail_shows_edit_and_cancel_options(self):
+        order = self._order()
+        page = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(page, "Editar pedido")
+        self.assertContains(page, "Cancelar pedido")
+        self.assertContains(page, "hasta las")

@@ -27,7 +27,7 @@ from accounts.models import DeliveryProfile
 from . import mercadopago
 from .dates import selected_date_range
 from .dispatch import assign_order, drivers_queryset
-from .forms import CategoryForm, CheckoutForm, ProductForm
+from .forms import CategoryForm, CheckoutForm, OrderEditForm, ProductForm
 from .models import (
     Category,
     DeliveryCancellation,
@@ -596,6 +596,112 @@ def order_detail(request, order_id):
         "menu/order_detail.html",
         {"order": order, "online_payments_enabled": mercadopago.is_enabled()},
     )
+
+
+def _lock_own_order(request, order_id):
+    order = get_object_or_404(
+        Order.objects.select_for_update().prefetch_related("items__product"),
+        pk=order_id,
+        customer=request.user,
+    )
+    return order
+
+
+@client_required
+def order_edit(request, order_id):
+    with transaction.atomic():
+        order = _lock_own_order(request, order_id)
+        reason = order.modify_block_reason
+        if reason:
+            messages.error(request, reason)
+            return redirect("menu:order_detail", order_id=order.pk)
+
+        items = list(order.items.all())
+        errors = {}
+        alert = ""
+        if request.method == "POST":
+            form = OrderEditForm(request.POST)
+            kept = []
+            for item in items:
+                if request.POST.get(f"remove-{item.pk}"):
+                    continue
+                raw = request.POST.get(f"qty-{item.pk}", "").strip()
+                if not raw:
+                    errors[item.pk] = "Escribe la cantidad."
+                elif not (raw.isascii() and raw.isdecimal()) or not 1 <= int(raw) <= MAX_QUANTITY:
+                    errors[item.pk] = f"La cantidad debe ser un número entre 1 y {MAX_QUANTITY}."
+                else:
+                    item.quantity = int(raw)
+                kept.append(item)
+                item.notes = request.POST.get(f"note-{item.pk}", "").strip()[:ITEM_NOTES_MAX]
+            if not kept:
+                alert = "Tu pedido debe tener al menos un producto. Si ya no lo quieres, cancélalo."
+            if form.is_valid() and kept and not errors:
+                removed_ids = [item.pk for item in items if item not in kept]
+                if removed_ids:
+                    order.items.filter(pk__in=removed_ids).delete()
+                for item in kept:
+                    item.save(update_fields=["quantity", "notes"])
+                now = timezone.now()
+                order.contact_phone = form.cleaned_data["phone"]
+                order.delivery_address = form.cleaned_data["delivery_address"]
+                order.total = sum(item.subtotal for item in kept)
+                order.edited_at = now
+                order.status_changed_at = now
+                order.save(
+                    update_fields=[
+                        "contact_phone",
+                        "delivery_address",
+                        "total",
+                        "edited_at",
+                        "status_changed_at",
+                    ]
+                )
+                messages.success(request, "Guardamos los cambios de tu pedido y avisamos al cajero.")
+                return redirect("menu:order_detail", order_id=order.pk)
+            if not alert:
+                alert = "Revisa los datos marcados en rojo."
+            for item in items:
+                item.input = request.POST.get(f"qty-{item.pk}", str(item.quantity)).strip()
+                item.removed = bool(request.POST.get(f"remove-{item.pk}"))
+        else:
+            form = OrderEditForm(
+                initial={"phone": order.contact_phone, "delivery_address": order.delivery_address}
+            )
+            for item in items:
+                item.input = str(item.quantity)
+                item.removed = False
+        for item in items:
+            item.error = errors.get(item.pk, "")
+    return render(
+        request,
+        "menu/order_edit.html",
+        {
+            "order": order,
+            "items": items,
+            "form": form,
+            "alert": alert,
+            "max_quantity": MAX_QUANTITY,
+            "max_notes": ITEM_NOTES_MAX,
+        },
+    )
+
+
+@client_required
+@require_POST
+def order_cancel(request, order_id):
+    with transaction.atomic():
+        order = _lock_own_order(request, order_id)
+        reason = order.modify_block_reason
+        if reason:
+            messages.error(request, reason)
+            return redirect("menu:order_detail", order_id=order.pk)
+        now = timezone.now()
+        order.status = Order.Status.CANCELLED
+        order.status_changed_at = now
+        order.save(update_fields=["status", "status_changed_at"])
+    messages.success(request, f"Cancelamos tu pedido #{order.pk}.")
+    return redirect("menu:order_detail", order_id=order.pk)
 
 
 @client_required

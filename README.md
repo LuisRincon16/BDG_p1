@@ -87,6 +87,8 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | HU09 | Registro de cliente | Hecha |
 | HU10 | Consultar estado de pedido | Hecha: seguimiento del pedido para el cliente |
 
+Editar pedido: **Hecha**. El cliente edita o cancela su pedido en efectivo durante los primeros 3 minutos, mientras está en «Recibido». Después, o con pago en línea, el sistema lo bloquea y muestra un mensaje. El cajero ve la hora del cambio en el detalle del pedido.
+
 Cada historia se desarrolla en su propia rama (`feature/...`), se revisa con las pruebas automáticas y entra a `main` por Pull Request.
 
 ## Diseño técnico
@@ -135,6 +137,8 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/menu/carrito/` | Clientes | Carrito y confirmación del pedido |
 | `/menu/pedido/<id>/` | Dueño del pedido y personal | Resumen y estado |
 | `/menu/pedido/<id>/pagar/` | Dueño del pedido | Lleva a Mercado Pago para pagar o reintentar el pago |
+| `/menu/pedido/<id>/editar/` | Dueño del pedido | Cambia dirección, cantidades y especificaciones (3 minutos, estado «Recibido») |
+| `/menu/pedido/<id>/cancelar/` | Dueño del pedido | Cancela el pedido (3 minutos, estado «Recibido») |
 | `/menu/pago/retorno/<id>/` | Dueño del pedido | A donde vuelve el cliente desde Mercado Pago |
 | `/menu/pago/notificaciones/` | Mercado Pago | Recibe el aviso de pago; el servidor consulta el pago a Mercado Pago antes de aceptarlo |
 | `/menu/pedidos/` | Cajero y cocina | Panel del cajero con todos los pedidos; la cocina ve solo los aprobados |
@@ -145,7 +149,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 136 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 145 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 python manage.py test

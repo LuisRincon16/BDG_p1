@@ -62,6 +62,27 @@
             </button>
         </form>
     {% endif %}
+    {% if request.user == order.customer and order.status != "cancelado" and order.status != "entregado" %}
+        <section class="cart-section" aria-labelledby="modify-title">
+            <h2 id="modify-title">Editar o cancelar</h2>
+            {% if order.customer_can_modify %}
+                <p class="form-help">Puedes cambiar tu pedido o cancelarlo hasta las {{ order.edit_deadline|date:"g:i a" }}.</p>
+            {% else %}
+                <p class="form-help">{{ order.modify_block_reason }}</p>
+            {% endif %}
+            <div class="cart-actions">
+                <a class="button button-outline cart-submit" href="{% url 'menu:order_edit' order.pk %}">Editar pedido</a>
+                <details>
+                    <summary class="button button-outline cart-submit">Cancelar pedido</summary>
+                    <form method="post" action="{% url 'menu:order_cancel' order.pk %}">
+                        {% csrf_token %}
+                        <p class="form-help">¿Seguro que quieres cancelar el pedido #{{ order.pk }}?</p>
+                        <button class="button button-primary cart-submit" type="submit">Sí, cancelar pedido</button>
+                    </form>
+                </details>
+            </div>
+        </section>
+    {% endif %}
     <div class="cart-actions">
         {% if request.user == order.customer %}
             <a class="button button-primary cart-submit" href="{% url 'menu:customer_orders' %}">Ver mis pedidos</a>
