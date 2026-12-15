@@ -28,6 +28,7 @@ def _style(name, **kw):
 TITLE = _style("title", fontName="Helvetica-Bold", fontSize=18, leading=22)
 TEXT = _style("text", fontSize=10, leading=13)
 BOLD = _style("bold", fontName="Helvetica-Bold", fontSize=10, leading=13)
+DATE = _style("date", fontName="Helvetica-Bold", fontSize=13, leading=17, alignment=2)
 RIGHT = _style("right", fontName="Helvetica-Bold", fontSize=10, leading=13, alignment=2)
 CENTER = _style("center", fontSize=9, leading=12, alignment=1, textColor=colors.HexColor("#555555"))
 HEAD = _style("head", fontName="Helvetica-Bold", fontSize=18, leading=22, spaceAfter=6)
@@ -36,6 +37,8 @@ KITCHEN_NAME = _style("kname", fontName="Helvetica-Bold", fontSize=16, leading=2
 KITCHEN_NOTE = _style("knote", fontName="Helvetica-Bold", fontSize=13, leading=17, textColor=colors.HexColor("#b3261e"))
 KITCHEN_FLAG = _style("kflag", fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=colors.HexColor("#b3261e"))
 WIDTH = A4[0] - 30 * mm
+PAD = 10
+INNER = WIDTH - 2 * PAD
 
 
 def _p(text, style=TEXT):
@@ -69,10 +72,10 @@ def _document(buffer, title):
 
 def _comanda_block(order):
     """Comanda para la cocina: solo el pedido y sus productos, sin precios ni datos del cliente."""
-    head = [[_p(f"COMANDA · Pedido #{order.pk}", TITLE), _p(_local(order.created_at), RIGHT)]]
+    head = [[_p(f"COMANDA · Pedido #{order.pk}", TITLE), _p(_local(order.created_at), DATE)]]
     if order.comanda_edited_at:
         head.append([_p("MODIFICADA: revisa los productos", KITCHEN_FLAG), ""])
-    head_table = Table(head, colWidths=[WIDTH * 0.62, WIDTH * 0.38])
+    head_table = Table(head, colWidths=[INNER * 0.6, INNER * 0.4])
     head_table.setStyle(TableStyle([
         *[("SPAN", (0, i), (1, i)) for i in range(1, len(head))],
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -87,7 +90,7 @@ def _comanda_block(order):
         rows.append([_p(f"{item.quantity} ×", KITCHEN_QTY), detail])
     if order.notes:
         rows.append(["", [_p(f"Notas del pedido: {order.notes}", KITCHEN_NOTE)]])
-    body = Table(rows, colWidths=[WIDTH * 0.16, WIDTH * 0.84])
+    body = Table(rows, colWidths=[INNER * 0.16, INNER * 0.84])
     body.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 0), (-1, -2), 0.4, colors.lightgrey),
@@ -99,8 +102,8 @@ def _comanda_block(order):
     frame.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 1.5, colors.black),
         ("LINEBELOW", (0, 0), (-1, 0), 1, colors.black),
-        ("LEFTPADDING", (0, 0), (-1, -1), 10),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ("LEFTPADDING", (0, 0), (-1, -1), PAD),
+        ("RIGHTPADDING", (0, 0), (-1, -1), PAD),
         ("TOPPADDING", (0, 0), (-1, -1), 8),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
     ]))
