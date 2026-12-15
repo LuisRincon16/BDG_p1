@@ -82,7 +82,7 @@
                                         <button class="button button-disabled button-small" type="button" disabled>Solo en el local</button>
                                     {% elif product.is_available %}
                                         {% if can_order %}
-                                            <form method="post" action="{% url 'menu:add_to_cart' product.pk %}">
+                                            <form method="post" action="{% url 'menu:add_to_cart' product.pk %}" data-add-to-cart>
                                                 {% csrf_token %}
                                                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                                 <button class="button button-primary button-small" type="submit">Agregar</button>

@@ -268,15 +268,20 @@ def catalog(request):
 def add_to_cart(request, product_id):
     # Vuelve a la misma página del menú (con su búsqueda y categoría) y al producto.
     back_url = f"{_safe_next(request, 'home').split('#')[0]}#producto-{product_id}"
+    ajax = request.headers.get("X-Requested-With") == "fetch"
+
+    def respond(level, text, added=False):
+        if ajax:
+            return JsonResponse({"level": level, "message": text, "added": added})
+        getattr(messages, level)(request, text)
+        return redirect(back_url)
 
     if not request.user.groups.filter(name=CLIENT_GROUP).exists():
-        messages.error(request, "Solo las cuentas de cliente pueden agregar productos al pedido.")
-        return redirect(back_url)
+        return respond("error", "Solo las cuentas de cliente pueden agregar productos al pedido.")
 
     product = get_object_or_404(Product, pk=product_id, is_available=True)
     if not product.delivery_available:
-        messages.error(request, f"{product.name} solo se vende en el restaurante, no aplica para domicilio.")
-        return redirect(back_url)
+        return respond("error", f"{product.name} solo se vende en el restaurante, no aplica para domicilio.")
     cart = request.session.get("cart", {})
     if not isinstance(cart, dict):
         cart = {}
@@ -288,13 +293,10 @@ def add_to_cart(request, product_id):
         quantity = 0
 
     if quantity >= MAX_QUANTITY:
-        messages.info(request, "Ya agregaste el máximo permitido de este producto.")
-    else:
-        cart[product_key] = quantity + 1
-        request.session["cart"] = cart
-        messages.success(request, f"Agregamos {product.name} a tu pedido.")
-
-    return redirect(back_url)
+        return respond("info", "Ya agregaste el máximo permitido de este producto.")
+    cart[product_key] = quantity + 1
+    request.session["cart"] = cart
+    return respond("success", f"Agregamos {product.name} a tu pedido.", added=True)
 
 
 def _session_cart(request):

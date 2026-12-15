@@ -989,6 +989,27 @@ class MenuLoadAndDeliveryTests(TestCase):
         self.assertContains(response, "solo se vende en el restaurante")
         self.assertEqual(self.client.session.get("cart", {}), {})
 
+    def test_add_to_cart_without_reload_returns_json(self):
+        product = Product.objects.get(name="Burger")
+        self.client.force_login(self.customer)
+        url = reverse("menu:add_to_cart", args=[product.pk])
+        response = self.client.post(url, headers={"X-Requested-With": "fetch"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["level"], "success")
+        self.assertTrue(response.json()["added"])
+        self.assertEqual(self.client.session["cart"], {str(product.pk): 1})
+        self.assertNotIn("_messages", self.client.session)
+
+    def test_add_to_cart_without_reload_reports_errors(self):
+        local_only = Product.objects.get(name="Big Cheddar")
+        self.client.force_login(self.customer)
+        response = self.client.post(
+            reverse("menu:add_to_cart", args=[local_only.pk]), headers={"X-Requested-With": "fetch"}
+        )
+        self.assertEqual(response.json()["level"], "error")
+        self.assertFalse(response.json()["added"])
+        self.assertEqual(self.client.session.get("cart", {}), {})
+
     def test_product_that_stops_delivery_is_removed_from_the_cart(self):
         product = Product.objects.get(name="Burger")
         self.client.force_login(self.customer)

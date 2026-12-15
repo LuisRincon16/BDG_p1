@@ -750,3 +750,6 @@ a:hover { color: #3a2203; }
     .customer-order-card { padding: 18px; }
     .customer-map { height: 220px; }
 }
+
+.toast-box { position: fixed; right: 16px; bottom: 16px; left: 16px; z-index: 10; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+.toast-box .message { max-width: 480px; border: 2px solid var(--ink); box-shadow: 0 8px 24px rgb(26 20 16 / 18%); font-weight: 600; }
