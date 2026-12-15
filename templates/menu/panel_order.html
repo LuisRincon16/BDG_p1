@@ -41,8 +41,8 @@
                 </section>
                 <div class="comanda-actions">
                     {% if order.status == "en_preparacion" or order.status == "listo_para_despacho" %}
-                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_invoice' order.pk %}" target="_blank" rel="noopener">Imprimir factura (PDF)</a>
-                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Imprimir comanda (PDF)</a>
+                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_invoice' order.pk %}" target="_blank" rel="noopener">Factura (PDF)</a>
+                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Comanda (PDF)</a>
                     {% endif %}
                     {% if order.status == "en_preparacion" %}
                         {% if can_prepare %}
@@ -191,7 +191,7 @@
         {% if can_authorize and order.status != "cancelado" %}
             <div class="panel-heading-actions">
                 {% if order.comanda_ready %}
-                    <a class="panel-button panel-button-outline" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Descargar comanda (PDF)</a>
+                    <a class="panel-button panel-button-outline" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Comanda (PDF)</a>
                     {% if order.status == "recibido" and order.payment_method == "efectivo" %}
                         <a class="panel-button panel-button-outline" href="{% url 'menu:panel_order_edit' order.pk %}">Editar comanda</a>
                     {% endif %}
