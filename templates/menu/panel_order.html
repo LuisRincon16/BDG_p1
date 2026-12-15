@@ -40,6 +40,10 @@
                     </ul>
                 </section>
                 <div class="comanda-actions">
+                    {% if order.status == "en_preparacion" or order.status == "listo_para_despacho" %}
+                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_invoice' order.pk %}" target="_blank" rel="noopener">Imprimir factura (PDF)</a>
+                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Imprimir comanda (PDF)</a>
+                    {% endif %}
                     {% if order.status == "en_preparacion" %}
                         {% if can_prepare %}
                             <a class="panel-button panel-button-primary panel-button-block" href="{% url 'menu:panel_order' order.pk %}?listo=1">Pedido listo</a>
@@ -190,6 +194,9 @@
                     <a class="panel-button panel-button-outline" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Descargar comanda (PDF)</a>
                     {% if order.status == "recibido" and order.payment_method == "efectivo" %}
                         <a class="panel-button panel-button-outline" href="{% url 'menu:panel_order_edit' order.pk %}">Editar comanda</a>
+                    {% endif %}
+                    {% if order.status != "recibido" %}
+                        <a class="panel-button panel-button-outline" href="{% url 'menu:order_invoice' order.pk %}" target="_blank" rel="noopener">Factura (PDF)</a>
                     {% endif %}
                 {% else %}
                     <p class="panel-order-hint">La comanda se genera a las {{ order.edit_deadline|date:"g:i a" }}, cuando el cliente ya no puede modificar el pedido.</p>

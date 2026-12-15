@@ -115,6 +115,21 @@ def _can_prepare_orders(user):
     )
 
 
+def _can_print_orders(user):
+    return _can_authorize_orders(user) or _can_prepare_orders(user)
+
+
+def printing_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        if not _can_print_orders(request.user):
+            raise PermissionDenied("Solo el cajero y la cocina pueden imprimir comandas y facturas.")
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
 def kitchen_required(view_func):
     @login_required
     @wraps(view_func)
@@ -1097,7 +1112,7 @@ def _pdf_response(content, filename):
     return response
 
 
-@cashier_required
+@printing_required
 @require_GET
 def order_comanda(request, order_id):
     order = get_object_or_404(
@@ -1116,6 +1131,27 @@ def order_comanda(request, order_id):
         return redirect("menu:panel_order", order_id=order.pk)
     pdf = comanda.build_pdf([order], f"Comanda del pedido #{order.pk}")
     return _pdf_response(pdf, f"comanda-{order.pk}.pdf")
+
+
+INVOICE_STATUSES = (
+    Order.Status.PREPARING,
+    Order.Status.READY,
+    Order.Status.ON_THE_WAY,
+    Order.Status.DELIVERED,
+)
+
+
+@printing_required
+@require_GET
+def order_invoice(request, order_id):
+    order = get_object_or_404(
+        Order.visible_to_staff().select_related("customer").prefetch_related("items"),
+        pk=order_id,
+    )
+    if order.status not in INVOICE_STATUSES:
+        messages.error(request, "La factura se emite cuando el pedido está en preparación.")
+        return redirect("menu:panel_order", order_id=order.pk)
+    return _pdf_response(comanda.build_invoice(order), f"factura-{order.pk}.pdf")
 
 
 @cashier_required

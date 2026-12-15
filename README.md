@@ -77,7 +77,7 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | ID | Historia | Estado |
 |---|---|---|
 | HU01 | Solicitar pedido | Hecha |
-| HU02 | Generar una comanda | Hecha: comanda en PDF, edición del cajero y PDF del día |
+| HU02 | Generar una comanda | Hecha: comanda de cocina en PDF, edición del cajero, PDF del día y factura con logo |
 | HU03 | Pago en línea | Hecha (Mercado Pago; probada con credenciales de prueba) |
 | HU04 | Ver menú | Hecha |
 | HU05 | Gestionar menú | Hecha |
@@ -138,7 +138,8 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/menu/pedido/<id>/` | Dueño del pedido y personal | Resumen y estado |
 | `/menu/pedido/<id>/pagar/` | Dueño del pedido | Lleva a Mercado Pago para pagar o reintentar el pago |
 | `/menu/carrito/datos/` y `/menu/carrito/cambiar/<id>/` | Cliente | Datos del carrito en JSON y cambio de cantidades para el panel lateral |
-| `/menu/pedidos/<id>/comanda/` | Cajero | Comanda del pedido en PDF (desde los 3 minutos) |
+| `/menu/pedidos/<id>/comanda/` | Cajero y cocina | Comanda de cocina en PDF: solo productos y detalles, sin precios (desde los 3 minutos) |
+| `/menu/pedidos/<id>/factura/` | Cajero y cocina | Factura en PDF con logo, datos del cliente, precios y total, para llevar con el domicilio |
 | `/menu/pedidos/<id>/editar-comanda/` | Cajero | Cambia productos y cantidades antes de aprobar el pedido |
 | `/menu/pedidos/comandas/` | Cajero | PDF con todas las comandas del día (o del rango de fechas) |
 | `/menu/pedido/<id>/editar/` | Dueño del pedido | Cambia dirección, cantidades y especificaciones (3 minutos, estado «Recibido») |
@@ -153,7 +154,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 167 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 171 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 pip install -r requirements-dev.txt

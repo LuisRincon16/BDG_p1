@@ -2235,16 +2235,17 @@ class ComandaTests(TestCase):
         reader = PdfReader(BytesIO(response.content))
         return "\n".join(page.extract_text() for page in reader.pages)
 
-    def test_comanda_pdf_after_three_minutes_has_all_details(self):
+    def test_comanda_pdf_is_for_the_kitchen_only_products_and_details(self):
         order = self._order(minutes=5)
         response = self.client.get(reverse("menu:order_comanda", args=[order.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertTrue(response.content.startswith(b"%PDF"))
         text = self._text(response)
-        for expected in ("Pedido #%d" % order.pk, "Hamburguesa mixta", "sin cebolla", "Papas", "$38.000",
-                         "3133954463", "Calle 5 # 10-20", "Ana Ñandú", "Efectivo contra entrega"):
+        for expected in ("COMANDA", "Pedido #%d" % order.pk, "Hamburguesa mixta", "sin cebolla", "Papas"):
             self.assertIn(expected, text)
+        for omitted in ("$", "3133954463", "Calle 5", "Ana", "Efectivo", "Total"):
+            self.assertNotIn(omitted, text)
 
     def test_comanda_not_available_before_three_minutes_or_when_cancelled(self):
         order = self._order(minutes=1)
@@ -2254,14 +2255,58 @@ class ComandaTests(TestCase):
         response = self.client.get(reverse("menu:order_comanda", args=[cancelled.pk]), follow=True)
         self.assertContains(response, "no tiene comanda")
 
-    def test_only_cashier_downloads_comandas(self):
-        order = self._order()
-        for user in (self.kitchen, self.customer):
+    def test_cashier_and_kitchen_print_but_customers_cannot(self):
+        order = self._order(status=Order.Status.PREPARING)
+        for user in (self.cashier, self.kitchen):
             self.client.force_login(user)
-            self.assertEqual(self.client.get(reverse("menu:order_comanda", args=[order.pk])).status_code, 403)
-            self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 403)
+            self.assertEqual(self.client.get(reverse("menu:order_comanda", args=[order.pk])).status_code, 200)
+            self.assertEqual(self.client.get(reverse("menu:order_invoice", args=[order.pk])).status_code, 200)
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.get(reverse("menu:order_comanda", args=[order.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("menu:order_invoice", args=[order.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 403)
+        self.client.force_login(self.kitchen)
+        self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 403)
         self.client.logout()
         self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 302)
+
+    def test_invoice_has_logo_prices_customer_and_total(self):
+        order = self._order(status=Order.Status.PREPARING)
+        self.client.force_login(self.kitchen)
+        response = self.client.get(reverse("menu:order_invoice", args=[order.pk]))
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("factura-%d.pdf" % order.pk, response["Content-Disposition"])
+        text = self._text(response)
+        for expected in ("Burger Dog Grill", "FACTURA", "N.º %d" % order.pk, "Ana Ñandú", "3133954463",
+                         "Calle 5 # 10-20", "Hamburguesa mixta", "sin cebolla", "$30.000", "$8.000", "$38.000",
+                         "Efectivo contra entrega"):
+            self.assertIn(expected, text)
+        from io import BytesIO
+        from pypdf import PdfReader
+
+        page = PdfReader(BytesIO(response.content)).pages[0]
+        self.assertEqual(len(page.images), 1)
+
+    def test_invoice_only_after_the_order_reaches_the_kitchen(self):
+        for status in (Order.Status.RECEIVED, Order.Status.CANCELLED):
+            order = self._order(status=status)
+            response = self.client.get(reverse("menu:order_invoice", args=[order.pk]), follow=True)
+            self.assertContains(response, "La factura se emite cuando el pedido está en preparación")
+        for status in (Order.Status.READY, Order.Status.ON_THE_WAY, Order.Status.DELIVERED):
+            order = self._order(status=status)
+            self.assertEqual(self.client.get(reverse("menu:order_invoice", args=[order.pk])).status_code, 200)
+
+    def test_kitchen_sees_print_buttons_on_the_order(self):
+        order = self._order(status=Order.Status.PREPARING)
+        self.client.force_login(self.kitchen)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Imprimir factura (PDF)")
+        self.assertContains(page, "Imprimir comanda (PDF)")
+
+    def test_browser_tab_shows_the_company_logo(self):
+        page = self.client.get(reverse("home"))
+        self.assertContains(page, 'rel="icon"')
+        self.assertContains(page, "favicon-32.png")
 
     def test_day_pdf_groups_all_orders_of_the_day_except_cancelled(self):
         first = self._order(minutes=30)
@@ -2312,7 +2357,7 @@ class ComandaTests(TestCase):
         )
         page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
         self.assertContains(page, "Comanda modificada")
-        self.assertIn("Modificada por el cajero", self._text(self.client.get(reverse("menu:order_comanda", args=[order.pk]))))
+        self.assertIn("MODIFICADA", self._text(self.client.get(reverse("menu:order_comanda", args=[order.pk]))))
         self.client.force_login(self.customer)
         self.assertContains(self.client.get(reverse("menu:order_detail", args=[order.pk])), "ajustó tu pedido")
 
