@@ -2264,11 +2264,11 @@ class ComandaTests(TestCase):
         self.client.force_login(self.customer)
         self.assertEqual(self.client.get(reverse("menu:order_comanda", args=[order.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse("menu:order_invoice", args=[order.pk])).status_code, 403)
-        self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("menu:invoices_day")).status_code, 403)
         self.client.force_login(self.kitchen)
-        self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("menu:invoices_day")).status_code, 403)
         self.client.logout()
-        self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("menu:invoices_day")).status_code, 302)
 
     def test_invoice_has_logo_prices_customer_and_total(self):
         order = self._order(status=Order.Status.PREPARING)
@@ -2308,30 +2308,40 @@ class ComandaTests(TestCase):
         self.assertContains(page, 'rel="icon"')
         self.assertContains(page, "favicon-32.png")
 
-    def test_day_pdf_groups_all_orders_of_the_day_except_cancelled(self):
-        first = self._order(minutes=30)
-        second = self._order(minutes=20)
+    def test_day_pdf_groups_the_invoices_of_the_day_with_a_summary(self):
+        first = self._order(minutes=30, status=Order.Status.PREPARING)
+        second = self._order(minutes=20, status=Order.Status.DELIVERED)
         cancelled = self._order(minutes=10, status=Order.Status.CANCELLED)
-        response = self.client.get(reverse("menu:comandas_day"))
+        waiting = self._order(minutes=10)
+        response = self.client.get(reverse("menu:invoices_day"))
         self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("facturas-", response["Content-Disposition"])
         text = self._text(response)
-        self.assertIn("Pedido #%d" % first.pk, text)
-        self.assertIn("Pedido #%d" % second.pk, text)
-        self.assertNotIn("Pedido #%d" % cancelled.pk, text)
-        self.assertIn("2 pedidos", text)
+        self.assertIn("N.º %d" % first.pk, text)
+        self.assertIn("N.º %d" % second.pk, text)
+        self.assertNotIn("N.º %d" % cancelled.pk, text)
+        self.assertNotIn("N.º %d" % waiting.pk, text)
+        self.assertIn("$30.000", text)
+        self.assertIn("Facturas del", text)
+        self.assertIn("Total vendido", text)
+        self.assertIn("$76.000", text)
 
-    def test_day_pdf_without_orders_goes_back_with_a_message(self):
-        response = self.client.get(reverse("menu:comandas_day"), follow=True)
-        self.assertContains(response, "No hay comandas")
+    def test_day_pdf_without_invoices_goes_back_with_a_message(self):
+        self._order(minutes=10)
+        response = self.client.get(reverse("menu:invoices_day"), follow=True)
+        self.assertContains(response, "No hay facturas")
 
     def test_day_pdf_skips_unpaid_online_orders(self):
-        paid = self._order(minutes=9)
+        paid = self._order(minutes=9, status=Order.Status.PREPARING)
         hidden = self._order(
-            minutes=9, payment_method=Order.PaymentMethod.ONLINE, payment_status=Order.PaymentStatus.PENDING
+            minutes=9,
+            status=Order.Status.PREPARING,
+            payment_method=Order.PaymentMethod.ONLINE,
+            payment_status=Order.PaymentStatus.PENDING,
         )
-        text = self._text(self.client.get(reverse("menu:comandas_day")))
-        self.assertIn("Pedido #%d" % paid.pk, text)
-        self.assertNotIn("Pedido #%d" % hidden.pk, text)
+        text = self._text(self.client.get(reverse("menu:invoices_day")))
+        self.assertIn("N.º %d" % paid.pk, text)
+        self.assertNotIn("N.º %d" % hidden.pk, text)
 
     def test_cashier_edits_quantities_removes_and_adds_products(self):
         order = self._order()
@@ -2420,7 +2430,7 @@ class ComandaTests(TestCase):
         page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
         self.assertContains(page, "Descargar comanda (PDF)")
         self.assertContains(page, "Editar comanda")
-        self.assertContains(self.client.get(reverse("menu:orders")), "Comandas del día (PDF)")
+        self.assertContains(self.client.get(reverse("menu:orders")), "Facturas del día (PDF)")
         early = self._order(minutes=0)
         self.assertContains(self.client.get(reverse("menu:panel_order", args=[early.pk])), "La comanda se genera a las")
 

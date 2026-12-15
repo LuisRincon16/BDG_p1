@@ -77,7 +77,7 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | ID | Historia | Estado |
 |---|---|---|
 | HU01 | Solicitar pedido | Hecha |
-| HU02 | Generar una comanda | Hecha: comanda de cocina en PDF, edición del cajero, PDF del día y factura con logo |
+| HU02 | Generar una comanda | Hecha: comanda de cocina en PDF, edición del cajero, factura con logo y PDF de facturas del día |
 | HU03 | Pago en línea | Hecha (Mercado Pago; probada con credenciales de prueba) |
 | HU04 | Ver menú | Hecha |
 | HU05 | Gestionar menú | Hecha |
@@ -141,7 +141,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/menu/pedidos/<id>/comanda/` | Cajero y cocina | Comanda de cocina en PDF: solo productos y detalles, sin precios (desde los 3 minutos) |
 | `/menu/pedidos/<id>/factura/` | Cajero y cocina | Factura en PDF con logo, datos del cliente, precios y total, para llevar con el domicilio |
 | `/menu/pedidos/<id>/editar-comanda/` | Cajero | Cambia productos y cantidades antes de aprobar el pedido |
-| `/menu/pedidos/comandas/` | Cajero | PDF con todas las comandas del día (o del rango de fechas) |
+| `/menu/pedidos/facturas/` | Cajero | PDF con todas las facturas del día (o del rango de fechas) y el total vendido, para el cierre de caja |
 | `/menu/pedido/<id>/editar/` | Dueño del pedido | Cambia dirección, cantidades y especificaciones (3 minutos, estado «Recibido») |
 | `/menu/pedido/<id>/cancelar/` | Dueño del pedido | Cancela el pedido (3 minutos, estado «Recibido») |
 | `/menu/pago/retorno/<id>/` | Dueño del pedido | A donde vuelve el cliente desde Mercado Pago |

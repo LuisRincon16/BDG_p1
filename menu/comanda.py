@@ -8,7 +8,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from .templatetags.pesos import pesos
 
@@ -121,9 +121,7 @@ def build_pdf(orders, title):
     return buffer.getvalue()
 
 
-def build_invoice(order):
-    """Factura del pedido, con el logo, para ir con el domicilio."""
-    buffer = BytesIO()
+def _invoice_story(order):
     customer = order.customer.get_full_name() or order.customer.email
 
     header = Table(
@@ -184,5 +182,42 @@ def build_invoice(order):
     if order.notes:
         story += [Spacer(1, 4 * mm), _p(f"Especificaciones: {order.notes}")]
     story += [Spacer(1, 10 * mm), _p("¡Gracias por tu pedido! Burger Dog Grill, burgers y dogs con mucho queso.", CENTER)]
-    _document(buffer, f"Factura del pedido #{order.pk}").build(story)
+    return story
+
+
+def build_invoice(order):
+    """Factura del pedido, con el logo, para ir con el domicilio."""
+    buffer = BytesIO()
+    _document(buffer, f"Factura del pedido #{order.pk}").build(_invoice_story(order))
+    return buffer.getvalue()
+
+
+def build_invoices(orders, title):
+    """Todas las facturas en un solo PDF (una por página) y un resumen al final, para el cierre de caja."""
+    buffer = BytesIO()
+    story = []
+    count = 0
+    total = 0
+    for order in orders:
+        story += _invoice_story(order)
+        story.append(PageBreak())
+        count += 1
+        total += order.total
+    summary = Table(
+        [
+            [_p(title, TITLE), ""],
+            [_p("Facturas", BOLD), _p(str(count), RIGHT)],
+            [_p("Total vendido", BOLD), _p(pesos(total), RIGHT)],
+        ],
+        colWidths=[WIDTH * 0.6, WIDTH * 0.4],
+    )
+    summary.setStyle(TableStyle([
+        ("SPAN", (0, 0), (1, 0)),
+        ("LINEBELOW", (0, 0), (-1, 0), 1, colors.black),
+        ("LINEABOVE", (0, 2), (-1, 2), 0.8, colors.black),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story.append(summary)
+    _document(buffer, title).build(story)
     return buffer.getvalue()

@@ -1156,24 +1156,27 @@ def order_invoice(request, order_id):
 
 @cashier_required
 @require_GET
-def comandas_day(request):
+def invoices_day(request):
     date_from, date_to = selected_date_range(request)
     orders = list(
         Order.visible_to_staff()
-        .filter(created_at__date__gte=date_from, created_at__date__lte=date_to)
-        .exclude(status=Order.Status.CANCELLED)
+        .filter(
+            created_at__date__gte=date_from,
+            created_at__date__lte=date_to,
+            status__in=INVOICE_STATUSES,
+        )
         .select_related("customer")
         .prefetch_related("items")
         .order_by("created_at")
     )
     if not orders:
-        messages.error(request, "No hay comandas en las fechas elegidas.")
+        messages.error(request, "No hay facturas en las fechas elegidas.")
         return redirect("menu:orders")
     label = date_from.strftime("%d/%m/%Y")
     if date_to != date_from:
         label += f" a {date_to.strftime('%d/%m/%Y')}"
-    pdf = comanda.build_pdf(orders, f"Comandas del {label} · {len(orders)} pedidos")
-    return _pdf_response(pdf, f"comandas-{date_from.isoformat()}.pdf")
+    pdf = comanda.build_invoices(orders, f"Facturas del {label}")
+    return _pdf_response(pdf, f"facturas-{date_from.isoformat()}.pdf")
 
 
 @kitchen_required

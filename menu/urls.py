@@ -3,7 +3,7 @@ from django.urls import path
 from .views import (
     add_to_cart,
     cart_change,
-    comandas_day,
+    invoices_day,
     cart_data,
     order_cancel,
     order_comanda,
@@ -61,7 +61,7 @@ urlpatterns = [
     ),
     path("pedidos/", orders, name="orders"),
     path("pedidos/<int:order_id>/", panel_order, name="panel_order"),
-    path("pedidos/comandas/", comandas_day, name="comandas_day"),
+    path("pedidos/facturas/", invoices_day, name="invoices_day"),
     path("pedidos/<int:order_id>/comanda/", order_comanda, name="order_comanda"),
     path("pedidos/<int:order_id>/factura/", order_invoice, name="order_invoice"),
     path("pedidos/<int:order_id>/editar-comanda/", panel_order_edit, name="panel_order_edit"),
