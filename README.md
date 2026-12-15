@@ -153,7 +153,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 164 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 167 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 pip install -r requirements-dev.txt

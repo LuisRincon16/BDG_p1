@@ -1190,7 +1190,9 @@ def order_assign(request, order_id):
 
     with transaction.atomic():
         order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
-        if order.status not in (Order.Status.READY, Order.Status.CANCELLED):
+        if order.cancelled_by_customer:
+            messages.error(request, "El cliente canceló este pedido, así que no se asigna a un domiciliario.")
+        elif order.status not in (Order.Status.READY, Order.Status.CANCELLED):
             messages.error(request, "Solo se puede asignar un pedido listo para despacho.")
         else:
             if order.status == Order.Status.CANCELLED:

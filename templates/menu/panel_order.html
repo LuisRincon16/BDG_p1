@@ -265,6 +265,9 @@
                     <p><a class="driver-release-evidence" href="{{ last_cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a></p>
                 {% endif %}
             {% endif %}
+            {% if order.cancelled_by_customer %}
+                <p class="panel-order-hint">El cliente canceló este pedido. No se asigna a un domiciliario.</p>
+            {% else %}
             <p class="panel-order-hint">Este pedido no se pudo entregar. Puedes reasignarlo a un domiciliario.</p>
             {% if drivers %}
                 <form class="panel-inline-form" method="post" action="{% url 'menu:order_assign' order.pk %}">
@@ -280,6 +283,7 @@
                 </form>
             {% else %}
                 <p class="panel-order-hint">No hay domiciliarios registrados. Crea una cuenta con el rol Domiciliarios.</p>
+            {% endif %}
             {% endif %}
         {% endif %}
     {% endif %}
