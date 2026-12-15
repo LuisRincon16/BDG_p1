@@ -3,8 +3,10 @@ from django.urls import path
 from .views import (
     add_to_cart,
     cart_change,
+    comandas_day,
     cart_data,
     order_cancel,
+    order_comanda,
     order_edit,
     cart,
     categories,
@@ -32,6 +34,7 @@ from .views import (
     product_delete,
     product_save,
     product_toggle,
+    panel_order_edit,
     payment_webhook,
 )
 
@@ -57,6 +60,9 @@ urlpatterns = [
     ),
     path("pedidos/", orders, name="orders"),
     path("pedidos/<int:order_id>/", panel_order, name="panel_order"),
+    path("pedidos/comandas/", comandas_day, name="comandas_day"),
+    path("pedidos/<int:order_id>/comanda/", order_comanda, name="order_comanda"),
+    path("pedidos/<int:order_id>/editar-comanda/", panel_order_edit, name="panel_order_edit"),
     path("pedidos/<int:order_id>/aprobar/", order_approve, name="order_approve"),
     path("pedidos/<int:order_id>/asignar/", order_assign, name="order_assign"),
     path("pedidos/<int:order_id>/listo/", order_ready, name="order_ready"),

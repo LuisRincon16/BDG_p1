@@ -1,0 +1,69 @@
+{% extends "panel_base.html" %}
+{% load pesos %}
+
+{% block title %}Editar comanda #{{ order.pk }} · Panel Burger Dog Grill{% endblock %}
+
+{% block content %}
+<div class="panel-heading">
+    <div class="panel-heading-text">
+        <span class="panel-eyebrow">Editar comanda</span>
+        <h1>Pedido #{{ order.pk }}</h1>
+    </div>
+    <div class="panel-heading-actions">
+        <a class="panel-button panel-button-outline" href="{% url 'menu:panel_order' order.pk %}">← Volver al pedido</a>
+    </div>
+</div>
+
+<section class="panel-order-card panel-order-card-wide" aria-label="Editar la comanda">
+    <p class="panel-order-hint">Cambia los productos y cantidades después de hablarlo con el cliente. Se guarda antes de aprobar el pedido y el total se recalcula.</p>
+    {% if alert %}<p class="panel-alert" role="alert">{{ alert }}</p>{% endif %}
+
+    <form class="panel-form" method="post" novalidate>
+        {% csrf_token %}
+        <div class="panel-table-card">
+            <table class="panel-table">
+                <thead>
+                    <tr><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Especificaciones</th><th scope="col">Quitar</th></tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            <td><strong>{{ item.product_name }}</strong><br><span class="panel-muted-cell">{{ item.unit_price|pesos }} c/u</span></td>
+                            <td>
+                                <label class="panel-field"><span class="visually-hidden">Cantidad de {{ item.product_name }}</span>
+                                    <input type="number" name="qty-{{ item.pk }}" value="{{ item.input }}" min="1" max="{{ max_quantity }}" inputmode="numeric">
+                                </label>
+                                {% if item.error %}<p class="panel-field-error">{{ item.error }}</p>{% endif %}
+                            </td>
+                            <td>
+                                <label class="panel-field"><span class="visually-hidden">Especificaciones de {{ item.product_name }}</span>
+                                    <input type="text" name="note-{{ item.pk }}" value="{{ item.notes }}" maxlength="{{ max_notes }}">
+                                </label>
+                            </td>
+                            <td><label><input type="checkbox" name="remove-{{ item.pk }}" value="1"{% if item.removed %} checked{% endif %}> Quitar</label></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <fieldset class="panel-note-card">
+            <legend class="panel-eyebrow">Agregar un producto</legend>
+            <label class="panel-field">Producto
+                <select name="new_product">
+                    <option value="">No agregar</option>
+                    {% for product in products %}
+                        <option value="{{ product.pk }}"{% if new_selected == product.pk|stringformat:"s" %} selected{% endif %}>{{ product.name }} · {{ product.current_price|pesos }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="panel-field">Cantidad
+                <input type="number" name="new_qty" value="{{ new_qty }}" min="1" max="{{ max_quantity }}" inputmode="numeric">
+            </label>
+            {% if new_error %}<p class="panel-field-error">{{ new_error }}</p>{% endif %}
+        </fieldset>
+
+        <button class="panel-button panel-button-primary panel-button-block" type="submit">Guardar comanda</button>
+    </form>
+</section>
+{% endblock %}

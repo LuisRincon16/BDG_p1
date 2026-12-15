@@ -24,12 +24,13 @@ from django.views.decorators.http import require_GET, require_POST
 from accounts.constants import CASHIER_GROUP, CLIENT_GROUP, DRIVER_GROUP, KITCHEN_GROUP
 from accounts.models import DeliveryProfile
 
-from . import mercadopago
+from . import comanda, mercadopago
 from .dates import selected_date_range
 from .dispatch import assign_order, drivers_queryset
 from .forms import CategoryForm, CheckoutForm, OrderEditForm, ProductForm
 from .templatetags.pesos import pesos
 from .models import (
+    EDIT_WINDOW_MINUTES,
     Category,
     DeliveryCancellation,
     DeliveryRelease,
@@ -976,6 +977,167 @@ def order_approve(request, order_id):
     else:
         messages.error(request, "Este pedido ya no está pendiente de aprobación.")
     return redirect("menu:panel_order", order_id=order.pk)
+
+
+def _comanda_edit_block(order):
+    if order.status != Order.Status.RECEIVED:
+        return "Solo se puede modificar la comanda antes de enviarla a cocina."
+    if order.payment_method != Order.PaymentMethod.CASH:
+        return "Este pedido es de pago en línea, así que no se puede cambiar el total."
+    if not order.comanda_ready:
+        hour = timezone.localtime(order.edit_deadline).strftime("%I:%M %p")
+        return f"El cliente todavía puede modificar el pedido. Podrás editar la comanda desde las {hour}."
+    return ""
+
+
+@cashier_required
+def panel_order_edit(request, order_id):
+    with transaction.atomic():
+        order = get_object_or_404(
+            Order.visible_to_staff().select_for_update().prefetch_related("items__product"),
+            pk=order_id,
+        )
+        reason = _comanda_edit_block(order)
+        if reason:
+            messages.error(request, reason)
+            return redirect("menu:panel_order", order_id=order.pk)
+
+        items = list(order.items.all())
+        products = Product.objects.filter(is_available=True, delivery_available=True).order_by("name")
+        errors = {}
+        alert = ""
+        new_error = ""
+        posted = request.method == "POST"
+        if posted:
+            kept = []
+            for item in items:
+                item.input = request.POST.get(f"qty-{item.pk}", "").strip()
+                item.removed = bool(request.POST.get(f"remove-{item.pk}"))
+                item.notes = request.POST.get(f"note-{item.pk}", "").strip()[:ITEM_NOTES_MAX]
+                if item.removed:
+                    continue
+                raw = item.input
+                if not (raw.isascii() and raw.isdecimal()) or not 1 <= int(raw) <= MAX_QUANTITY:
+                    errors[item.pk] = f"La cantidad debe ser un número entre 1 y {MAX_QUANTITY}."
+                else:
+                    item.quantity = int(raw)
+                kept.append(item)
+
+            new_product = None
+            new_quantity = 1
+            new_id = request.POST.get("new_product", "").strip()
+            if new_id:
+                new_product = products.filter(pk=new_id).first() if new_id.isdigit() else None
+                raw_qty = request.POST.get("new_qty", "1").strip()
+                if new_product is None:
+                    new_error = "Elige un producto de la lista."
+                elif not (raw_qty.isascii() and raw_qty.isdecimal()) or not 1 <= int(raw_qty) <= MAX_QUANTITY:
+                    new_error = f"La cantidad debe ser un número entre 1 y {MAX_QUANTITY}."
+                else:
+                    new_quantity = int(raw_qty)
+                    match = next((i for i in kept if i.product_id == new_product.pk), None)
+                    if match and match.quantity + new_quantity > MAX_QUANTITY:
+                        new_error = f"El máximo por producto es {MAX_QUANTITY}."
+                    elif match:
+                        match.quantity += new_quantity
+                        new_product = None
+
+            if not kept and not (new_product and not new_error):
+                alert = "La comanda debe tener al menos un producto."
+            if not errors and not new_error and not alert:
+                removed_ids = [item.pk for item in items if item not in kept]
+                if removed_ids:
+                    order.items.filter(pk__in=removed_ids).delete()
+                for item in kept:
+                    item.save(update_fields=["quantity", "notes"])
+                if new_product:
+                    kept.append(
+                        OrderItem.objects.create(
+                            order=order,
+                            product=new_product,
+                            product_name=new_product.name,
+                            unit_price=new_product.current_price,
+                            quantity=new_quantity,
+                        )
+                    )
+                order.total = sum(item.subtotal for item in kept)
+                order.comanda_edited_at = timezone.now()
+                order.save(update_fields=["total", "comanda_edited_at"])
+                messages.success(request, "Guardamos los cambios de la comanda.")
+                return redirect("menu:panel_order", order_id=order.pk)
+            if not alert:
+                alert = "Revisa los datos marcados en rojo."
+        else:
+            for item in items:
+                item.input = str(item.quantity)
+                item.removed = False
+        for item in items:
+            item.error = errors.get(item.pk, "")
+    return render(
+        request,
+        "menu/panel_order_edit.html",
+        {
+            "panel_section": "orders",
+            "order": order,
+            "items": items,
+            "products": products,
+            "alert": alert,
+            "new_error": new_error,
+            "new_selected": request.POST.get("new_product", "") if posted else "",
+            "new_qty": request.POST.get("new_qty", "1") if posted else "1",
+            "max_quantity": MAX_QUANTITY,
+            "max_notes": ITEM_NOTES_MAX,
+        },
+    )
+
+
+def _pdf_response(content, filename):
+    response = HttpResponse(content, content_type="application/pdf")
+    response["Content-Disposition"] = f'inline; filename="{filename}"'
+    return response
+
+
+@cashier_required
+@require_GET
+def order_comanda(request, order_id):
+    order = get_object_or_404(
+        Order.visible_to_staff().select_related("customer").prefetch_related("items"),
+        pk=order_id,
+    )
+    if order.status == Order.Status.CANCELLED:
+        messages.error(request, "Este pedido está cancelado, no tiene comanda.")
+        return redirect("menu:panel_order", order_id=order.pk)
+    if not order.comanda_ready:
+        hour = timezone.localtime(order.edit_deadline).strftime("%I:%M %p")
+        messages.error(
+            request,
+            f"La comanda se genera cuando pasan {EDIT_WINDOW_MINUTES} minutos del pedido, desde las {hour}.",
+        )
+        return redirect("menu:panel_order", order_id=order.pk)
+    pdf = comanda.build_pdf([order], f"Comanda del pedido #{order.pk}")
+    return _pdf_response(pdf, f"comanda-{order.pk}.pdf")
+
+
+@cashier_required
+@require_GET
+def comandas_day(request):
+    date_from, date_to = selected_date_range(request)
+    orders = list(
+        Order.visible_to_staff()
+        .filter(created_at__date__gte=date_from, created_at__date__lte=date_to)
+        .exclude(status=Order.Status.CANCELLED)
+        .select_related("customer")
+        .prefetch_related("items")
+        .order_by("created_at")
+    )
+    if not orders:
+        messages.error(request, "No hay comandas en las fechas elegidas.")
+        return redirect("menu:orders")
+    label = date_from.strftime("%d/%m/%Y")
+    if date_to != date_from:
+        label += f" a {date_to.strftime('%d/%m/%Y')}"
+    pdf = comanda.build_pdf(orders, f"Comandas del {label} · {len(orders)} pedidos")
+    return _pdf_response(pdf, f"comandas-{date_from.isoformat()}.pdf")
 
 
 @kitchen_required

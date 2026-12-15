@@ -2184,3 +2184,197 @@ class CartDrawerTests(TestCase):
         self.assertNotContains(self.client.get(reverse("home")), "data-cart-drawer")
         self.client.logout()
         self.assertNotContains(self.client.get(reverse("home")), "data-cart-drawer")
+
+
+class ComandaTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(category=category, name="Hamburguesa mixta", price=30000)
+        cls.fries = Product.objects.create(category=category, name="Papas", price=8000)
+        cls.customer = User.objects.create_user(
+            email="cliente@test.local", password="Clave12345!", first_name="Ana", last_name="Ñandú"
+        )
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(email="caja4@test.local", password="Clave12345!")
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+        cls.kitchen = User.objects.create_user(email="cocina4@test.local", password="Clave12345!")
+        cls.kitchen.groups.add(Group.objects.get(name=KITCHEN_GROUP))
+
+    def setUp(self):
+        self.client.force_login(self.cashier)
+
+    def _order(self, minutes=5, **extra):
+        order = Order.objects.create(
+            customer=self.customer,
+            contact_phone="3133954463",
+            delivery_address="Calle 5 # 10-20, barrio Centro",
+            total=38000,
+            **extra,
+        )
+        self.burger_item = OrderItem.objects.create(
+            order=order, product=self.burger, product_name="Hamburguesa mixta",
+            notes="sin cebolla", unit_price=30000, quantity=1,
+        )
+        self.fries_item = OrderItem.objects.create(
+            order=order, product=self.fries, product_name="Papas", unit_price=8000, quantity=1,
+        )
+        Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
+        order.refresh_from_db()
+        return order
+
+    def _text(self, response):
+        from io import BytesIO
+
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest("Falta pypdf para leer el PDF: pip install -r requirements-dev.txt")
+
+        reader = PdfReader(BytesIO(response.content))
+        return "\n".join(page.extract_text() for page in reader.pages)
+
+    def test_comanda_pdf_after_three_minutes_has_all_details(self):
+        order = self._order(minutes=5)
+        response = self.client.get(reverse("menu:order_comanda", args=[order.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF"))
+        text = self._text(response)
+        for expected in ("Pedido #%d" % order.pk, "Hamburguesa mixta", "sin cebolla", "Papas", "$38.000",
+                         "3133954463", "Calle 5 # 10-20", "Ana Ñandú", "Efectivo contra entrega"):
+            self.assertIn(expected, text)
+
+    def test_comanda_not_available_before_three_minutes_or_when_cancelled(self):
+        order = self._order(minutes=1)
+        response = self.client.get(reverse("menu:order_comanda", args=[order.pk]), follow=True)
+        self.assertContains(response, "La comanda se genera cuando pasan 3 minutos")
+        cancelled = self._order(minutes=10, status=Order.Status.CANCELLED)
+        response = self.client.get(reverse("menu:order_comanda", args=[cancelled.pk]), follow=True)
+        self.assertContains(response, "no tiene comanda")
+
+    def test_only_cashier_downloads_comandas(self):
+        order = self._order()
+        for user in (self.kitchen, self.customer):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(reverse("menu:order_comanda", args=[order.pk])).status_code, 403)
+            self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("menu:comandas_day")).status_code, 302)
+
+    def test_day_pdf_groups_all_orders_of_the_day_except_cancelled(self):
+        first = self._order(minutes=30)
+        second = self._order(minutes=20)
+        cancelled = self._order(minutes=10, status=Order.Status.CANCELLED)
+        response = self.client.get(reverse("menu:comandas_day"))
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        text = self._text(response)
+        self.assertIn("Pedido #%d" % first.pk, text)
+        self.assertIn("Pedido #%d" % second.pk, text)
+        self.assertNotIn("Pedido #%d" % cancelled.pk, text)
+        self.assertIn("2 pedidos", text)
+
+    def test_day_pdf_without_orders_goes_back_with_a_message(self):
+        response = self.client.get(reverse("menu:comandas_day"), follow=True)
+        self.assertContains(response, "No hay comandas")
+
+    def test_day_pdf_skips_unpaid_online_orders(self):
+        paid = self._order(minutes=9)
+        hidden = self._order(
+            minutes=9, payment_method=Order.PaymentMethod.ONLINE, payment_status=Order.PaymentStatus.PENDING
+        )
+        text = self._text(self.client.get(reverse("menu:comandas_day")))
+        self.assertIn("Pedido #%d" % paid.pk, text)
+        self.assertNotIn("Pedido #%d" % hidden.pk, text)
+
+    def test_cashier_edits_quantities_removes_and_adds_products(self):
+        order = self._order()
+        response = self.client.post(
+            reverse("menu:panel_order_edit", args=[order.pk]),
+            {
+                f"qty-{self.burger_item.pk}": "2",
+                f"note-{self.burger_item.pk}": "sin cebolla",
+                f"qty-{self.fries_item.pk}": "1",
+                f"remove-{self.fries_item.pk}": "1",
+                "new_product": str(self.fries.pk),
+                "new_qty": "3",
+            },
+        )
+        self.assertRedirects(response, reverse("menu:panel_order", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.total, 84000)
+        self.assertIsNotNone(order.comanda_edited_at)
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+        self.assertEqual(
+            sorted((i.product_name, i.quantity) for i in order.items.all()),
+            [("Hamburguesa mixta", 2), ("Papas", 3)],
+        )
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Comanda modificada")
+        self.assertIn("Modificada por el cajero", self._text(self.client.get(reverse("menu:order_comanda", args=[order.pk]))))
+        self.client.force_login(self.customer)
+        self.assertContains(self.client.get(reverse("menu:order_detail", args=[order.pk])), "ajustó tu pedido")
+
+    def test_adding_an_existing_product_adds_to_its_quantity(self):
+        order = self._order()
+        self.client.post(
+            reverse("menu:panel_order_edit", args=[order.pk]),
+            {
+                f"qty-{self.burger_item.pk}": "1",
+                f"qty-{self.fries_item.pk}": "1",
+                "new_product": str(self.fries.pk),
+                "new_qty": "2",
+            },
+        )
+        self.fries_item.refresh_from_db()
+        self.assertEqual(self.fries_item.quantity, 3)
+        self.assertEqual(order.items.count(), 2)
+
+    def test_cashier_edit_validates_input(self):
+        order = self._order()
+        url = reverse("menu:panel_order_edit", args=[order.pk])
+        response = self.client.post(
+            url,
+            {f"qty-{self.burger_item.pk}": "0", f"qty-{self.fries_item.pk}": "1"},
+        )
+        self.assertContains(response, "entre 1 y")
+        response = self.client.post(
+            url,
+            {f"remove-{self.burger_item.pk}": "1", f"remove-{self.fries_item.pk}": "1"},
+        )
+        self.assertContains(response, "al menos un producto")
+        response = self.client.post(
+            url,
+            {f"qty-{self.burger_item.pk}": "1", f"qty-{self.fries_item.pk}": "1", "new_product": "9999"},
+        )
+        self.assertContains(response, "Elige un producto")
+        order.refresh_from_db()
+        self.assertEqual(order.total, 38000)
+        self.assertIsNone(order.comanda_edited_at)
+        self.assertEqual(order.items.count(), 2)
+
+    def test_cashier_edit_blocked_in_window_after_kitchen_and_for_online(self):
+        url_name = "menu:panel_order_edit"
+        early = self._order(minutes=1)
+        self.assertContains(self.client.get(reverse(url_name, args=[early.pk]), follow=True), "todavía puede modificar")
+        preparing = self._order(status=Order.Status.PREPARING)
+        self.assertContains(
+            self.client.post(reverse(url_name, args=[preparing.pk]), {}, follow=True), "antes de enviarla a cocina"
+        )
+        online = self._order(
+            payment_method=Order.PaymentMethod.ONLINE, payment_status=Order.PaymentStatus.PAID
+        )
+        self.assertContains(self.client.get(reverse(url_name, args=[online.pk]), follow=True), "pago en línea")
+        for order in (early, preparing, online):
+            order.refresh_from_db()
+            self.assertIsNone(order.comanda_edited_at)
+
+    def test_panel_shows_buttons_and_orders_page_links_the_day_pdf(self):
+        order = self._order(minutes=5)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Descargar comanda (PDF)")
+        self.assertContains(page, "Editar comanda")
+        self.assertContains(self.client.get(reverse("menu:orders")), "Comandas del día (PDF)")
+        early = self._order(minutes=0)
+        self.assertContains(self.client.get(reverse("menu:panel_order", args=[early.pk])), "La comanda se genera a las")
