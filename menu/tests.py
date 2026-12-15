@@ -2493,3 +2493,60 @@ class CustomerCancelledOrderTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, Order.Status.READY)
         self.assertEqual(order.delivery_person, self.driver)
+
+
+class DemoTrackingTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.driver = User.objects.create_user(
+            email="demo-driver@test.local", password="Clave12345!"
+        )
+        cls.driver.groups.add(Group.objects.get(name=DRIVER_GROUP))
+        DeliveryProfile.objects.create(user=cls.driver, en_turno=True)
+
+    def _driver_page(self):
+        self.client.force_login(self.driver)
+        return self.client.get(reverse("menu:driver_orders"))
+
+    def test_demo_button_hidden_by_default(self):
+        with override_settings(DEMO_MODE=False):
+            self.assertNotContains(self._driver_page(), "data-location-demo")
+
+    def test_demo_button_shown_in_demo_mode(self):
+        with override_settings(DEMO_MODE=True):
+            self.assertContains(self._driver_page(), "Simular recorrido")
+
+    def test_crear_demo_creates_customer_with_address(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command("crear_demo", password="Clave12345!", stdout=StringIO())
+        user = User.objects.get(email="cliente.demo@burgerdog.test")
+        self.assertTrue(user.check_password("Clave12345!"))
+        self.assertTrue(user.groups.filter(name=CLIENT_GROUP).exists())
+        self.assertIn("Garzón", user.customer_profile.delivery_address)
+
+    def test_crear_demo_is_idempotent_and_updates_password(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command("crear_demo", password="Clave12345!", stdout=StringIO())
+        call_command("crear_demo", password="OtraClave789!", stdout=StringIO())
+        self.assertEqual(
+            User.objects.filter(email="cliente.demo@burgerdog.test").count(), 1
+        )
+        user = User.objects.get(email="cliente.demo@burgerdog.test")
+        self.assertTrue(user.check_password("OtraClave789!"))
+
+    def test_crear_demo_without_password_does_nothing(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        with patch.dict("os.environ", {"DEMO_CLIENT_PASSWORD": ""}):
+            call_command("crear_demo", stdout=StringIO())
+        self.assertFalse(
+            User.objects.filter(email="cliente.demo@burgerdog.test").exists()
+        )
