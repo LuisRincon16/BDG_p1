@@ -16,6 +16,7 @@ from .views import (
     customer_orders,
     driver_cancel,
     driver_deliver,
+    demo_route,
     driver_location,
     driver_order,
     driver_orders,
@@ -71,6 +72,7 @@ urlpatterns = [
     path("domiciliario/", driver_orders, name="driver_orders"),
     path("domiciliario/turno/", driver_shift, name="driver_shift"),
     path("domiciliario/ubicacion/", driver_location, name="driver_location"),
+    path("domiciliario/ruta-demo/", demo_route, name="demo_route"),
     path("domiciliario/pedido/<int:order_id>/", driver_order, name="driver_order"),
     path(
         "domiciliario/pedido/<int:order_id>/recoger/",

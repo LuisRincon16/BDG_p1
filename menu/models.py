@@ -124,6 +124,12 @@ class Order(models.Model):
     )
     contact_phone = models.CharField("celular de contacto", max_length=24)
     delivery_address = models.CharField("dirección de entrega", max_length=240)
+    delivery_latitude = models.DecimalField(
+        "latitud de entrega", max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    delivery_longitude = models.DecimalField(
+        "longitud de entrega", max_digits=9, decimal_places=6, null=True, blank=True
+    )
     notes = models.TextField("especificaciones del cliente", blank=True)
     total = models.DecimalField("total", max_digits=12, decimal_places=2)
     delivery_person = models.ForeignKey(

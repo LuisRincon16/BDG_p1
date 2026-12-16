@@ -2584,3 +2584,177 @@ class DemoTrackingTests(TestCase):
         self.assertFalse(
             User.objects.filter(email="cliente.demo@burgerdog.test").exists()
         )
+
+
+class DeliveryRouteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.customer = User.objects.create_user(
+            email="ruta-cliente@test.local", password="Clave12345!"
+        )
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.driver = User.objects.create_user(
+            email="ruta-driver@test.local", password="Clave12345!"
+        )
+        cls.driver.groups.add(Group.objects.get(name=DRIVER_GROUP))
+        DeliveryProfile.objects.create(user=cls.driver, en_turno=True)
+
+    def _order(self, **extra):
+        return Order.objects.create(
+            customer=self.customer,
+            contact_phone="3133954463",
+            delivery_address="Calle 8 # 4-10, Centro",
+            total=20000,
+            **extra,
+        )
+
+    def test_thin_keeps_ends_and_limit(self):
+        from menu import routing
+
+        points = [(i * 0.0001, -75.6) for i in range(500)]
+        thinned = routing.thin(points)
+        self.assertEqual(len(thinned), routing.MAX_POINTS)
+        self.assertEqual(thinned[0], points[0])
+        self.assertEqual(thinned[-1], points[-1])
+
+    def test_route_falls_back_to_straight_line_when_osrm_fails(self):
+        from django.core.cache import cache
+
+        from menu import routing
+
+        cache.clear()
+        with patch("menu.routing.urlopen", side_effect=OSError("sin red")):
+            points = routing.route_between((2.1943, -75.6270), (2.1900, -75.6200))
+        self.assertGreaterEqual(len(points), 2)
+        self.assertEqual(points[0], (2.1943, -75.6270))
+        self.assertEqual(points[-1], (2.1900, -75.6200))
+
+    def test_route_uses_osrm_geometry(self):
+        from io import BytesIO
+
+        from django.core.cache import cache
+
+        from menu import routing
+
+        cache.clear()
+        body = json.dumps(
+            {"routes": [{"geometry": {"coordinates": [[-75.627, 2.1943], [-75.626, 2.193], [-75.62, 2.19]]}}]}
+        ).encode()
+
+        class Response(BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with patch("menu.routing.urlopen", return_value=Response(body)):
+            points = routing.route_between((2.1943, -75.627), (2.19, -75.62))
+        self.assertEqual(points, [(2.1943, -75.627), (2.193, -75.626), (2.19, -75.62)])
+
+    def test_checkout_form_accepts_point_in_garzon_and_rejects_far_point(self):
+        from menu.forms import CheckoutForm
+
+        base = {"phone": "3133954463", "delivery_address": "Calle 8 # 4-10, Centro", "payment_method": "efectivo"}
+        good = CheckoutForm({**base, "delivery_latitude": "2.194000", "delivery_longitude": "-75.627000"})
+        self.assertTrue(good.is_valid(), good.errors)
+        far = CheckoutForm({**base, "delivery_latitude": "4.710000", "delivery_longitude": "-74.070000"})
+        self.assertFalse(far.is_valid())
+        half = CheckoutForm({**base, "delivery_latitude": "2.194000"})
+        self.assertFalse(half.is_valid())
+        none = CheckoutForm(base)
+        self.assertTrue(none.is_valid())
+
+    def test_tracking_payload_includes_destination_and_route(self):
+        from django.core.cache import cache
+        from django.utils import timezone as tz
+
+        from menu.tracking import tracking_payload
+
+        cache.clear()
+        DeliveryProfile.objects.filter(user=self.driver).update(
+            current_latitude="2.194321", current_longitude="-75.626976", location_updated_at=tz.now()
+        )
+        order = self._order(
+            status=Order.Status.ON_THE_WAY,
+            delivery_person=self.driver,
+            delivery_latitude="2.190000",
+            delivery_longitude="-75.620000",
+        )
+        order = Order.objects.select_related("delivery_person__delivery_profile").get(pk=order.pk)
+        with patch("menu.routing.urlopen", side_effect=OSError("sin red")):
+            payload = tracking_payload(order)
+        self.assertEqual(payload["destination"], {"latitude": 2.19, "longitude": -75.62})
+        self.assertGreaterEqual(len(payload["route"]), 2)
+
+    def test_demo_route_requires_demo_mode_and_follows_order(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        order = self._order(
+            status=Order.Status.ON_THE_WAY,
+            delivery_person=self.driver,
+            delivery_latitude="2.190000",
+            delivery_longitude="-75.620000",
+        )
+        self.client.force_login(self.driver)
+        with override_settings(DEMO_MODE=False):
+            self.assertEqual(self.client.get(reverse("menu:demo_route")).status_code, 404)
+        with override_settings(DEMO_MODE=True), patch("menu.routing.urlopen", side_effect=OSError("x")):
+            data = self.client.get(reverse("menu:demo_route")).json()
+        self.assertGreaterEqual(len(data["points"]), 2)
+        self.assertAlmostEqual(data["points"][0][0], 2.1943209, places=4)
+        self.assertAlmostEqual(data["points"][-1][0], 2.19, places=4)
+        order.refresh_from_db()
+
+    def test_demo_route_without_order_uses_default_path(self):
+        self.client.force_login(self.driver)
+        with override_settings(DEMO_MODE=True):
+            data = self.client.get(reverse("menu:demo_route")).json()
+        self.assertGreaterEqual(len(data["points"]), 2)
+
+    def test_editing_address_clears_saved_point(self):
+        order = self._order(delivery_latitude="2.190000", delivery_longitude="-75.620000")
+        self.client.force_login(self.customer)
+        item_product = Product.objects.first()
+        item = OrderItem.objects.create(
+            order=order, product=item_product, product_name="x", unit_price=20000, quantity=1
+        )
+        self.client.post(
+            reverse("menu:order_edit", args=[order.pk]),
+            {
+                "phone": "3133954463",
+                "delivery_address": "Carrera 3 # 2-1, Centro",
+                f"qty-{item.pk}": "1",
+            },
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.delivery_address, "Carrera 3 # 2-1, Centro")
+        self.assertIsNone(order.delivery_latitude)
+
+
+class CartPickerTests(TestCase):
+    def test_cart_shows_delivery_picker_and_saves_point(self):
+        customer = User.objects.create_user(email="picker@test.local", password="Clave12345!")
+        customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        product = Product.objects.filter(is_available=True, delivery_available=True).first()
+        self.client.force_login(customer)
+        self.client.post(reverse("menu:add_to_cart", args=[product.pk]), {"quantity": "1"})
+        page = self.client.get(reverse("menu:cart"))
+        self.assertContains(page, "data-delivery-picker")
+        self.assertContains(page, "id_delivery_latitude")
+        self.client.post(
+            reverse("menu:cart"),
+            {
+                "action": "confirm",
+                f"qty-{product.pk}": "1",
+                "phone": "3133954463",
+                "delivery_address": "Calle 8 # 4-10, Centro",
+                "payment_method": "efectivo",
+                "delivery_latitude": "2.194000",
+                "delivery_longitude": "-75.627000",
+            },
+        )
+        order = Order.objects.get(customer=customer)
+        self.assertEqual(float(order.delivery_latitude), 2.194)
+        self.assertEqual(float(order.delivery_longitude), -75.627)

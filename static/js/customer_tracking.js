@@ -100,6 +100,56 @@
             }
         };
 
+        const drawRoute = (data) => {
+            if (!state.map || !data.route || !data.destination) return;
+            const { map } = state.map;
+            const coordinates = data.route.map(([lat, lon]) => [lon, lat]);
+            const feature = {
+                type: "Feature",
+                geometry: { type: "LineString", coordinates },
+            };
+            const apply = () => {
+                try {
+                    const source = map.getSource("route");
+                    if (source) {
+                        source.setData(feature);
+                    } else {
+                        map.addSource("route", { type: "geojson", data: feature });
+                        map.addLayer({
+                            id: "route-line",
+                            type: "line",
+                            source: "route",
+                            layout: { "line-cap": "round", "line-join": "round" },
+                            paint: {
+                                "line-color": "#e0261b",
+                                "line-width": 4,
+                                "line-opacity": 0.8,
+                            },
+                        });
+                    }
+                    if (!state.destination) {
+                        const element = document.createElement("div");
+                        element.className = "route-end-marker";
+                        state.destination = new maplibregl.Marker({ element })
+                            .setLngLat([
+                                data.destination.longitude,
+                                data.destination.latitude,
+                            ])
+                            .addTo(map);
+                        const bounds = coordinates.reduce(
+                            (box, point) => box.extend(point),
+                            new maplibregl.LngLatBounds(coordinates[0], coordinates[0]),
+                        );
+                        map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 17 });
+                    }
+                } catch (error) {
+                    /* el mapa sigue mostrando solo al domiciliario */
+                }
+            };
+            if (map.isStyleLoaded()) apply();
+            else map.once("load", apply);
+        };
+
         const update = (data) => {
             if (statusNode) {
                 statusNode.textContent = data.status_display;
@@ -121,6 +171,7 @@
 
             if (data.tracking && data.location) {
                 updateMap(data.location.latitude, data.location.longitude);
+                drawRoute(data);
                 if (noteNode) {
                     noteNode.hidden = Boolean(window.maplibregl);
                     if (!window.maplibregl) {

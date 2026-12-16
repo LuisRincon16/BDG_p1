@@ -146,31 +146,9 @@
         });
     };
 
-    const DEMO_WAYPOINTS = [
-        [2.19850, -75.63100],
-        [2.19760, -75.62950],
-        [2.19650, -75.62850],
-        [2.19520, -75.62740],
-        [2.19400, -75.62620],
-        [2.19310, -75.62500],
-    ];
-    const DEMO_STEPS_PER_LEG = 8;
     const DEMO_INTERVAL = 3000;
     let demoTimer = null;
-
-    const demoPath = () => {
-        const path = [];
-        for (let i = 0; i < DEMO_WAYPOINTS.length - 1; i += 1) {
-            const [lat1, lon1] = DEMO_WAYPOINTS[i];
-            const [lat2, lon2] = DEMO_WAYPOINTS[i + 1];
-            for (let step = 0; step < DEMO_STEPS_PER_LEG; step += 1) {
-                const t = step / DEMO_STEPS_PER_LEG;
-                path.push([lat1 + (lat2 - lat1) * t, lon1 + (lon2 - lon1) * t]);
-            }
-        }
-        path.push(DEMO_WAYPOINTS[DEMO_WAYPOINTS.length - 1]);
-        return path;
-    };
+    let demoLoading = false;
 
     const stopDemo = () => {
         if (demoTimer === null) return;
@@ -180,17 +158,12 @@
         start();
     };
 
-    const startDemo = () => {
-        if (watchId !== null) {
-            navigator.geolocation.clearWatch(watchId);
-            watchId = null;
-        }
-        const path = demoPath();
+    const playDemo = (path) => {
         let index = 0;
         if (demoButton) demoButton.textContent = "Detener simulación";
         setStatus(
             "Simulación activa",
-            "Se envía una ruta de ejemplo cada pocos segundos. El cliente ve el recorrido en su mapa.",
+            "Se envía una ruta desde el restaurante cada pocos segundos. El cliente ve el recorrido en su mapa.",
         );
         const tick = () => {
             const [latitude, longitude] = path[Math.min(index, path.length - 1)];
@@ -206,6 +179,28 @@
         };
         tick();
         demoTimer = setInterval(tick, DEMO_INTERVAL);
+    };
+
+    const startDemo = async () => {
+        if (demoLoading) return;
+        demoLoading = true;
+        try {
+            const response = await fetch(root.dataset.demoUrl, {
+                headers: { Accept: "application/json" },
+            });
+            if (!response.ok) throw new Error("ruta");
+            const data = await response.json();
+            if (!Array.isArray(data.points) || data.points.length < 2) throw new Error("ruta");
+            if (watchId !== null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            playDemo(data.points);
+        } catch (error) {
+            setStatus("No se pudo cargar la ruta", "Intenta de nuevo en unos segundos.", false);
+        } finally {
+            demoLoading = false;
+        }
     };
 
     demoButton?.addEventListener("click", () => {

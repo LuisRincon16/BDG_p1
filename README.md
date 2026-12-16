@@ -154,7 +154,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 179 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 188 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 pip install -r requirements-dev.txt
@@ -179,6 +179,7 @@ Supabase pausa los proyectos gratuitos tras 7 días sin actividad. Un flujo de G
 
 - Se activa con la variable `DEMO_CLIENT_PASSWORD` en Render. Sin ella, nada de esto existe.
 - Al desplegar, `python manage.py crear_demo` crea la cuenta `cliente.demo@burgerdog.test` con esa clave y una dirección de prueba en Garzón.
+- El cliente marca en un mapa el punto de entrega al hacer el pedido (opcional). La ruta se calcula por calles con OSRM (`OSRM_URL`, por defecto el servidor público) desde el restaurante (Calle 5 # 7, Centro, Garzón). Si OSRM falla, se usa una línea recta.
 - En la pantalla del domiciliario aparece el botón "Simular recorrido": envía una ruta fija de ejemplo cada 3 segundos por el mismo flujo de ubicación real, y el cliente ve moverse el punto en su mapa.
 
 ## Despliegue

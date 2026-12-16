@@ -62,6 +62,12 @@ class CheckoutForm(forms.Form):
             attrs={"autocomplete": "street-address", "placeholder": "Calle 5 # 10-20, barrio Centro"}
         ),
     )
+    delivery_latitude = forms.DecimalField(
+        required=False, max_digits=9, decimal_places=6, widget=forms.HiddenInput
+    )
+    delivery_longitude = forms.DecimalField(
+        required=False, max_digits=9, decimal_places=6, widget=forms.HiddenInput
+    )
     payment_method = forms.ChoiceField(
         label="Método de pago",
         choices=Order.PaymentMethod.choices,
@@ -85,6 +91,22 @@ class CheckoutForm(forms.Form):
 
     def clean_delivery_address(self):
         return clean_address(self.cleaned_data["delivery_address"])
+
+    def clean(self):
+        cleaned = super().clean()
+        latitude = cleaned.get("delivery_latitude")
+        longitude = cleaned.get("delivery_longitude")
+        if latitude is None and longitude is None:
+            return cleaned
+        if (
+            latitude is None
+            or longitude is None
+            or not (1.9 <= latitude <= 2.5 and -76.0 <= longitude <= -75.3)
+        ):
+            self.add_error(
+                "delivery_address", "Marca en el mapa un punto dentro de Garzón."
+            )
+        return cleaned
 
 
 class OrderEditForm(forms.Form):
