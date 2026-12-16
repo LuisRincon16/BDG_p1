@@ -785,3 +785,5 @@ body.cart-drawer-open { overflow: hidden; }
 .picker-marker { width: 20px; height: 20px; border: 3px solid #1a1a1a; border-radius: 50%; background: #e0261b; box-shadow: 0 0 0 5px rgba(224, 38, 27, .25); cursor: grab; }
 .route-end-marker { width: 16px; height: 16px; border: 3px solid #1a1a1a; border-radius: 50%; background: #e0261b; }
 @media (max-width: 640px) { .picker-map { height: 220px; } }
+
+[data-picker-clear][hidden] { display: none; }

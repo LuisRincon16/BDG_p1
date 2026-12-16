@@ -2743,6 +2743,8 @@ class CartPickerTests(TestCase):
         page = self.client.get(reverse("menu:cart"))
         self.assertContains(page, "data-delivery-picker")
         self.assertContains(page, "id_delivery_latitude")
+        self.assertContains(page, 'data-lat="2.1943209"')
+        self.assertContains(page, 'data-lng="-75.6269762"')
         self.client.post(
             reverse("menu:cart"),
             {
