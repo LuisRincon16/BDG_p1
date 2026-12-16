@@ -76,6 +76,12 @@ class CustomerProfile(models.Model):
         ],
     )
     delivery_address = models.CharField("dirección de entrega", max_length=240)
+    delivery_latitude = models.DecimalField(
+        "latitud de entrega", max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    delivery_longitude = models.DecimalField(
+        "longitud de entrega", max_digits=9, decimal_places=6, null=True, blank=True
+    )
 
     class Meta:
         verbose_name = "perfil de cliente"

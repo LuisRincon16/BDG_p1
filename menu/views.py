@@ -481,6 +481,9 @@ def _checkout_initial(request, posted=None):
     if posted is not None:
         for field in initial:
             initial[field] = posted.get(field, initial[field])
+    elif profile and profile.delivery_latitude is not None and profile.delivery_longitude is not None:
+        initial["delivery_latitude"] = profile.delivery_latitude
+        initial["delivery_longitude"] = profile.delivery_longitude
     return initial
 
 

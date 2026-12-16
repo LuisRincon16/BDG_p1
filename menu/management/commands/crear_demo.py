@@ -11,6 +11,8 @@ from accounts.models import CustomerProfile
 DEMO_EMAIL = "cliente.demo@burgerdog.test"
 DEMO_PHONE = "3000000000"
 DEMO_ADDRESS = "Carrera 10 # 5-20, Centro, Garzón, Huila"
+DEMO_LATITUDE = "2.193200"
+DEMO_LONGITUDE = "-75.624500"
 
 
 class Command(BaseCommand):
@@ -42,7 +44,12 @@ class Command(BaseCommand):
         user.groups.add(group)
         CustomerProfile.objects.update_or_create(
             user=user,
-            defaults={"phone": DEMO_PHONE, "delivery_address": DEMO_ADDRESS},
+            defaults={
+                "phone": DEMO_PHONE,
+                "delivery_address": DEMO_ADDRESS,
+                "delivery_latitude": DEMO_LATITUDE,
+                "delivery_longitude": DEMO_LONGITUDE,
+            },
         )
         self.stdout.write(
             f"Cuenta demo {'creada' if created else 'actualizada'}: {DEMO_EMAIL}"
