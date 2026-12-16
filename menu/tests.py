@@ -2413,9 +2413,9 @@ class ComandaTests(TestCase):
         url_name = "menu:panel_order_edit"
         early = self._order(minutes=1)
         self.assertContains(self.client.get(reverse(url_name, args=[early.pk]), follow=True), "todavía puede modificar")
-        preparing = self._order(status=Order.Status.PREPARING)
+        preparing = self._order(status=Order.Status.READY)
         self.assertContains(
-            self.client.post(reverse(url_name, args=[preparing.pk]), {}, follow=True), "antes de enviarla a cocina"
+            self.client.post(reverse(url_name, args=[preparing.pk]), {}, follow=True), "no esté listo para despacho"
         )
         online = self._order(
             payment_method=Order.PaymentMethod.ONLINE, payment_status=Order.PaymentStatus.PAID
@@ -2424,6 +2424,40 @@ class ComandaTests(TestCase):
         for order in (early, preparing, online):
             order.refresh_from_db()
             self.assertIsNone(order.comanda_edited_at)
+
+    def test_kitchen_edits_comanda_while_preparing(self):
+        order = self._order(minutes=9, status=Order.Status.PREPARING)
+        self.client.force_login(self.kitchen)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Editar comanda")
+        response = self.client.post(
+            reverse("menu:panel_order_edit", args=[order.pk]),
+            {
+                f"qty-{self.burger_item.pk}": "2",
+                f"note-{self.burger_item.pk}": "sin tomate",
+                f"qty-{self.fries_item.pk}": "1",
+            },
+        )
+        self.assertRedirects(response, reverse("menu:panel_order", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.total, 68000)
+        self.assertEqual(order.status, Order.Status.PREPARING)
+        self.assertIsNotNone(order.comanda_edited_at)
+
+    def test_cashier_edits_comanda_while_preparing(self):
+        order = self._order(minutes=9, status=Order.Status.PREPARING)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Editar comanda")
+        self.assertEqual(
+            self.client.get(reverse("menu:panel_order_edit", args=[order.pk])).status_code, 200
+        )
+
+    def test_customer_and_driver_cannot_edit_comanda(self):
+        order = self._order(minutes=9, status=Order.Status.PREPARING)
+        self.client.force_login(self.customer)
+        self.assertEqual(
+            self.client.get(reverse("menu:panel_order_edit", args=[order.pk])).status_code, 403
+        )
 
     def test_panel_shows_buttons_and_orders_page_links_the_day_pdf(self):
         order = self._order(minutes=5)

@@ -44,6 +44,9 @@
                         <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_invoice' order.pk %}" target="_blank" rel="noopener">Factura (PDF)</a>
                         <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Comanda (PDF)</a>
                     {% endif %}
+                    {% if can_edit_comanda and kitchen_view %}
+                        <a class="panel-button panel-button-outline panel-button-block" href="{% url 'menu:panel_order_edit' order.pk %}">Editar comanda</a>
+                    {% endif %}
                     {% if order.status == "en_preparacion" %}
                         {% if can_prepare %}
                             <a class="panel-button panel-button-primary panel-button-block" href="{% url 'menu:panel_order' order.pk %}?listo=1">Pedido listo</a>
@@ -167,7 +170,7 @@
                 <div><dt>Estado del pago</dt><dd>{{ order.get_payment_status_display }}</dd></div>
                 <div><dt>Pedido hecho</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
                 {% if order.comanda_edited_at %}
-                    <div><dt>Comanda modificada</dt><dd>{{ order.comanda_edited_at|date:"j \d\e F, g:i a" }} por el cajero.</dd></div>
+                    <div><dt>Comanda modificada</dt><dd>{{ order.comanda_edited_at|date:"j \d\e F, g:i a" }} por el restaurante.</dd></div>
                 {% endif %}
                 {% if order.edited_at %}
                     <div><dt>Editado por el cliente</dt><dd>{{ order.edited_at|date:"j \d\e F, g:i a" }}. Revisa los productos y la dirección: cambiaron.</dd></div>
@@ -192,7 +195,7 @@
             <div class="panel-heading-actions">
                 {% if order.comanda_ready %}
                     <a class="panel-button panel-button-outline" href="{% url 'menu:order_comanda' order.pk %}" target="_blank" rel="noopener">Comanda (PDF)</a>
-                    {% if order.status == "recibido" and order.payment_method == "efectivo" %}
+                    {% if can_edit_comanda %}
                         <a class="panel-button panel-button-outline" href="{% url 'menu:panel_order_edit' order.pk %}">Editar comanda</a>
                     {% endif %}
                     {% if order.status != "recibido" %}

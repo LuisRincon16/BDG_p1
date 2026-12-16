@@ -77,7 +77,7 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | ID | Historia | Estado |
 |---|---|---|
 | HU01 | Solicitar pedido | Hecha |
-| HU02 | Generar una comanda | Hecha: comanda de cocina en PDF, edición del cajero, factura con logo y PDF de facturas del día |
+| HU02 | Generar una comanda | Hecha: comanda de cocina en PDF, edición por cajero y cocina, factura con logo y PDF de facturas del día |
 | HU03 | Pago en línea | Hecha (Mercado Pago; probada con credenciales de prueba) |
 | HU04 | Ver menú | Hecha |
 | HU05 | Gestionar menú | Hecha |
@@ -154,7 +154,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 176 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 179 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 pip install -r requirements-dev.txt

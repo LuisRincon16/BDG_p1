@@ -124,7 +124,7 @@ def printing_required(view_func):
     @wraps(view_func)
     def wrapped(request, *args, **kwargs):
         if not _can_print_orders(request.user):
-            raise PermissionDenied("Solo el cajero y la cocina pueden imprimir comandas y facturas.")
+            raise PermissionDenied("Solo el cajero y la cocina pueden hacer esto.")
         return view_func(request, *args, **kwargs)
 
     return wrapped
@@ -962,6 +962,9 @@ def panel_order(request, order_id):
             "can_authorize": can_authorize,
             "can_prepare": can_prepare,
             "kitchen_view": can_prepare and not can_authorize,
+            "can_edit_comanda": (
+                (can_authorize or can_prepare) and not _comanda_edit_block(order)
+            ),
             "confirm_ready": confirm_ready,
             "drivers": _driver_options() if can_authorize else [],
             "last_release": (
@@ -995,8 +998,8 @@ def order_approve(request, order_id):
 
 
 def _comanda_edit_block(order):
-    if order.status != Order.Status.RECEIVED:
-        return "Solo se puede modificar la comanda antes de enviarla a cocina."
+    if order.status not in (Order.Status.RECEIVED, Order.Status.PREPARING):
+        return "Solo se puede modificar la comanda mientras el pedido no esté listo para despacho."
     if order.payment_method != Order.PaymentMethod.CASH:
         return "Este pedido es de pago en línea, así que no se puede cambiar el total."
     if not order.comanda_ready:
@@ -1005,7 +1008,7 @@ def _comanda_edit_block(order):
     return ""
 
 
-@cashier_required
+@printing_required
 def panel_order_edit(request, order_id):
     with transaction.atomic():
         order = get_object_or_404(
