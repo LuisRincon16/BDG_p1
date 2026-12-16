@@ -16,6 +16,28 @@
             `${latitude},${longitude}`,
         )}`;
 
+    const remainingRoute = (coordinates, driver) => {
+        let nearest = 0;
+        let best = Infinity;
+        coordinates.forEach((point, index) => {
+            const d = (point[0] - driver[0]) ** 2 + (point[1] - driver[1]) ** 2;
+            if (d < best) {
+                best = d;
+                nearest = index;
+            }
+        });
+        const next = coordinates[nearest + 1];
+        if (next) {
+            const here = coordinates[nearest];
+            const passed =
+                (driver[0] - here[0]) * (next[0] - here[0]) +
+                    (driver[1] - here[1]) * (next[1] - here[1]) >
+                0;
+            if (passed) nearest += 1;
+        }
+        return [driver, ...coordinates.slice(nearest)];
+    };
+
     const createMap = (node, latitude, longitude, onError) => {
         const map = new maplibregl.Map({
             container: node,
@@ -104,9 +126,15 @@
             if (!state.map || !data.route || !data.destination) return;
             const { map } = state.map;
             const coordinates = data.route.map(([lat, lon]) => [lon, lat]);
+            const left = data.location
+                ? remainingRoute(coordinates, [
+                      data.location.longitude,
+                      data.location.latitude,
+                  ])
+                : coordinates;
             const feature = {
                 type: "Feature",
-                geometry: { type: "LineString", coordinates },
+                geometry: { type: "LineString", coordinates: left },
             };
             const apply = () => {
                 try {

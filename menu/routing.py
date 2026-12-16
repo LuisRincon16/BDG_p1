@@ -13,6 +13,22 @@ def restaurant_point():
     return (settings.RESTAURANT_LATITUDE, settings.RESTAURANT_LONGITUDE)
 
 
+def maps_directions_url(order):
+    from urllib.parse import quote
+
+    start_lat, start_lng = restaurant_point()
+    if order.delivery_latitude is not None and order.delivery_longitude is not None:
+        destination = f"{float(order.delivery_latitude)},{float(order.delivery_longitude)}"
+    else:
+        destination = order.delivery_address
+    return (
+        "https://www.google.com/maps/dir/?api=1"
+        f"&origin={quote(f'{start_lat},{start_lng}')}"
+        f"&destination={quote(destination)}"
+        "&travelmode=driving"
+    )
+
+
 def interpolate(start, end, steps=30):
     return [
         (
