@@ -1408,10 +1408,7 @@ def driver_order(request, order_id):
         pk=order_id,
         delivery_person=request.user,
     )
-    maps_url = (
-        "https://www.google.com/maps/dir/?api=1&destination="
-        f"{quote(order.delivery_address)}"
-    )
+    maps_url = routing.maps_directions_url(order)
     return render(
         request,
         "menu/driver_order.html",

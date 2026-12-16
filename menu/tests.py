@@ -1266,7 +1266,7 @@ class DriverDispatchTests(TestCase):
         self.assertContains(response, "Marcar como recogido")
         self.assertContains(
             response,
-            "https://www.google.com/maps/dir/?api=1&amp;destination=Calle%205%20%23%2010-20%2C%20barrio%20Centro",
+            "https://www.google.com/maps/dir/?api=1&amp;origin=2.1943209%2C-75.6269762&amp;destination=Calle%205%20%23%2010-20%2C%20barrio%20Centro&amp;travelmode=driving",
         )
 
     def test_driver_picks_up_and_delivers_the_order(self):
@@ -2760,3 +2760,27 @@ class CartPickerTests(TestCase):
         order = Order.objects.get(customer=customer)
         self.assertEqual(float(order.delivery_latitude), 2.194)
         self.assertEqual(float(order.delivery_longitude), -75.627)
+
+
+class DriverMapsLinkTests(TestCase):
+    def test_ver_ruta_starts_at_the_restaurant(self):
+        customer = User.objects.create_user(email="mapa-cliente@test.local", password="Clave12345!")
+        driver = User.objects.create_user(email="mapa-driver@test.local", password="Clave12345!")
+        driver.groups.add(Group.objects.get(name=DRIVER_GROUP))
+        DeliveryProfile.objects.create(user=driver, en_turno=True)
+        with_point = Order.objects.create(
+            customer=customer, contact_phone="3133954463", delivery_address="Calle 8 # 4-10",
+            total=1000, status=Order.Status.ON_THE_WAY, delivery_person=driver,
+            delivery_latitude="2.190000", delivery_longitude="-75.620000",
+        )
+        without_point = Order.objects.create(
+            customer=customer, contact_phone="3133954463", delivery_address="Calle 8 # 4-10",
+            total=1000, status=Order.Status.ON_THE_WAY, delivery_person=driver,
+        )
+        self.client.force_login(driver)
+        page = self.client.get(reverse("menu:driver_order", args=[with_point.pk]))
+        self.assertContains(page, "origin=2.1943209%2C-75.6269762")
+        self.assertContains(page, "destination=2.19%2C-75.62")
+        page = self.client.get(reverse("menu:driver_order", args=[without_point.pk]))
+        self.assertContains(page, "origin=2.1943209%2C-75.6269762")
+        self.assertContains(page, "destination=Calle%208%20%23%204-10")
