@@ -17,12 +17,12 @@
 <body class="{% block body_class %}{% endblock %}">
     {% block header %}
     <header class="site-header">
-        <a class="brand" href="{% url 'home' %}" aria-label="Burger Dog Grill, inicio">
+        <a class="brand" href="{% if hide_menu %}{% if can_prepare_orders %}{% url 'menu:orders' %}{% else %}{% url 'menu:driver_orders' %}{% endif %}{% else %}{% url 'home' %}{% endif %}" aria-label="Burger Dog Grill, inicio">
             <img class="brand-logo" src="{% static 'img/logo-burger-dog.jpg' %}" alt="" width="48" height="48">
             <span class="brand-name">Burger Dog Grill</span>
         </a>
         <nav class="header-nav" aria-label="Navegación principal">
-            <a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Menú</a>
+            {% if not hide_menu %}<a href="{% url 'home' %}"{% if request.resolver_match.url_name == 'home' %} aria-current="page"{% endif %}>Menú</a>{% endif %}
             {% if is_customer %}
                 <a class="header-with-badge" href="{% url 'menu:cart' %}" data-cart-toggle>Carrito<span class="notification-badge" aria-hidden="true" data-cart-badge{% if not cart_count %} hidden{% endif %}><span data-cart-count>{{ cart_count }}</span></span></a>
                 <a class="header-with-badge" href="{% url 'menu:customer_orders' %}"{% if request.resolver_match.url_name == 'customer_orders' %} aria-current="page"{% endif %}>Mis pedidos{% if panel_unread_total %}<span class="notification-badge" aria-hidden="true">{% if panel_unread_total > 9 %}9+{% else %}{{ panel_unread_total }}{% endif %}</span><span class="visually-hidden">{{ panel_unread_total }} novedades sin leer</span>{% endif %}</a>

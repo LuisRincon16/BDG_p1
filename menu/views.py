@@ -252,6 +252,14 @@ def _back_to_manage(request):
 
 
 def catalog(request):
+    user = request.user
+    if user.is_authenticated and not user.is_superuser:
+        names = set(user.groups.values_list("name", flat=True))
+        if CASHIER_GROUP not in names:
+            if KITCHEN_GROUP in names:
+                return redirect("menu:orders")
+            if DRIVER_GROUP in names:
+                return redirect("menu:driver_orders")
     categories = Category.objects.all()
     products, search_query, selected_category = _catalog_products(request, categories)
 

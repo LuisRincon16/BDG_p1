@@ -19,7 +19,7 @@
             {% endif %}
         {% endif %}
         <a class="panel-profile" href="{% url 'accounts:dashboard' %}">Mi perfil</a>
-        <a class="panel-button panel-button-primary panel-back-menu" href="{% url 'home' %}">← Ver menú</a>
+        {% if not hide_menu %}<a class="panel-button panel-button-primary panel-back-menu" href="{% url 'home' %}">← Ver menú</a>{% endif %}
     </nav>
 </header>
 {% endblock %}

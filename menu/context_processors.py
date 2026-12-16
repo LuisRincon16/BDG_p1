@@ -21,6 +21,11 @@ def panel_access(request):
         groups & {CASHIER_GROUP, KITCHEN_GROUP, DRIVER_GROUP}
     )
     is_customer = CLIENT_GROUP in groups and not has_staff_role
+    hide_menu = (
+        not user.is_superuser
+        and CASHIER_GROUP not in groups
+        and bool(groups & {KITCHEN_GROUP, DRIVER_GROUP})
+    )
     if has_staff_role:
         date_from, date_to = selected_date_range(request)
         unread_total = total_unread(user, date_from, date_to)
@@ -36,6 +41,7 @@ def panel_access(request):
 
     return {
         "demo_mode": settings.DEMO_MODE,
+        "hide_menu": hide_menu,
         "cart_count": cart_count,
         "can_manage_menu": user.is_superuser or CASHIER_GROUP in groups,
         "can_prepare_orders": user.is_superuser or KITCHEN_GROUP in groups,
