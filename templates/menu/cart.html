@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% load pesos static %}
+{% load l10n pesos static %}
 
 {% block extra_head %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
     <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
-    <script src="{% static 'js/delivery_picker.js' %}?v=1" defer></script>
+    <script src="{% static 'js/delivery_picker.js' %}?v=2" defer></script>
 {% endblock %}
 
 {% block title %}Carrito · Burger Dog Grill{% endblock %}
@@ -84,7 +84,7 @@
                 {% include "includes/form_field.html" with field=form.delivery_address %}
             </div>
             {{ form.delivery_latitude }}{{ form.delivery_longitude }}
-            <div class="delivery-picker" data-delivery-picker data-lat="{{ map_config.latitude }}" data-lng="{{ map_config.longitude }}" data-style="{{ map_config.style_url }}" data-attribution="{{ map_config.attribution }}">
+            <div class="delivery-picker" data-delivery-picker data-lat="{{ map_config.latitude|unlocalize }}" data-lng="{{ map_config.longitude|unlocalize }}" data-style="{{ map_config.style_url }}" data-attribution="{{ map_config.attribution }}">
                 <p class="form-help" data-picker-hint>Toca el mapa para marcar dónde entregamos tu pedido.</p>
                 <div class="picker-map" data-picker-map aria-label="Mapa para marcar el punto de entrega"></div>
                 <button class="button button-quiet button-small" type="button" data-picker-clear hidden>Quitar punto</button>
