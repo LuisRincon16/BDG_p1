@@ -926,7 +926,7 @@ class KitchenOrderTests(TestCase):
         orders_link = f'href="{reverse("menu:orders")}">Pedidos'
 
         self.client.force_login(self.kitchen)
-        self.assertContains(self.client.get(reverse("home")), orders_link)
+        self.assertContains(self.client.get(reverse("accounts:dashboard")), orders_link)
 
         self.client.force_login(self.cashier)
         self.assertContains(self.client.get(reverse("home")), orders_link)
@@ -2819,3 +2819,40 @@ class CartDefaultPointTests(TestCase):
         page = self.client.get(reverse("menu:cart"))
         self.assertNotContains(page, 'value="2.193200"')
         self.assertContains(page, "Carrera 10 # 5-20, Centro, Garzón, Huila")
+
+
+class HideMenuForStaffTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        def make(email, group):
+            user = User.objects.create_user(email=email, password="Clave12345!")
+            user.groups.add(Group.objects.get(name=group))
+            return user
+
+        cls.kitchen = make("h-cocina@test.local", KITCHEN_GROUP)
+        cls.driver = make("h-driver@test.local", DRIVER_GROUP)
+        cls.cashier = make("h-caja@test.local", CASHIER_GROUP)
+        cls.customer = make("h-cliente@test.local", CLIENT_GROUP)
+        DeliveryProfile.objects.create(user=cls.driver, en_turno=False)
+
+    def test_kitchen_and_driver_are_sent_to_their_panel(self):
+        self.client.force_login(self.kitchen)
+        self.assertRedirects(self.client.get(reverse("home")), reverse("menu:orders"))
+        self.client.force_login(self.driver)
+        self.assertRedirects(self.client.get(reverse("home")), reverse("menu:driver_orders"))
+
+    def test_cashier_customer_and_visitors_still_see_the_menu(self):
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+
+    def test_panel_hides_the_menu_link_for_kitchen_and_driver_only(self):
+        self.client.force_login(self.kitchen)
+        self.assertNotContains(self.client.get(reverse("menu:orders")), "Ver menú")
+        self.client.force_login(self.driver)
+        self.assertNotContains(self.client.get(reverse("menu:driver_orders")), "Ver menú")
+        self.client.force_login(self.cashier)
+        self.assertContains(self.client.get(reverse("menu:orders")), "Ver menú")
