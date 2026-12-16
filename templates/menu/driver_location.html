@@ -1,5 +1,5 @@
 {% load static %}
-<div class="driver-location-card" data-driver-location data-active="{{ profile.en_turno|yesno:'true,false' }}" data-url="{% url 'menu:driver_location' %}"{% if not profile.en_turno %} hidden{% endif %}>
+<div class="driver-location-card" data-driver-location data-active="{{ profile.en_turno|yesno:'true,false' }}" data-url="{% url 'menu:driver_location' %}"{% if demo_mode %} data-demo-url="{% url 'menu:demo_route' %}"{% endif %}{% if not profile.en_turno %} hidden{% endif %}>
     <div>
         <strong data-location-title>Compartiendo ubicación</strong>
         <p data-location-copy>Mientras estés en turno y esta página abierta, tus clientes con un pedido asignado podrán ver tu recorrido.</p>
@@ -7,4 +7,4 @@
     <button class="panel-button panel-button-outline panel-button-small" type="button" data-location-retry hidden>Activar ubicación</button>
     {% if demo_mode %}<button class="panel-button panel-button-outline panel-button-small" type="button" data-location-demo>Simular recorrido</button>{% endif %}
 </div>
-<script src="{% static 'js/driver_location.js' %}?v=3" defer></script>
+<script src="{% static 'js/driver_location.js' %}?v=4" defer></script>

@@ -50,6 +50,7 @@ from .notifications import (
     driver_tabs,
     mark_section_seen,
 )
+from . import routing
 from .tracking import status_hint, tracking_payload
 
 
@@ -474,6 +475,8 @@ def _checkout_initial(request, posted=None):
         "phone": profile.phone if profile else "",
         "delivery_address": profile.delivery_address if profile else "",
         "payment_method": Order.PaymentMethod.CASH,
+        "delivery_latitude": "",
+        "delivery_longitude": "",
     }
     if posted is not None:
         for field in initial:
@@ -495,6 +498,12 @@ def _render_cart(request, lines, form, alert=""):
             "alert": alert,
             "max_quantity": MAX_QUANTITY,
             "max_notes": ITEM_NOTES_MAX,
+            "map_config": {
+                "style_url": settings.MAP_STYLE_URL,
+                "attribution": settings.MAP_ATTRIBUTION,
+                "latitude": settings.RESTAURANT_LATITUDE,
+                "longitude": settings.RESTAURANT_LONGITUDE,
+            },
         },
     )
 
@@ -574,6 +583,8 @@ def cart(request):
             ),
             contact_phone=form.cleaned_data["phone"],
             delivery_address=form.cleaned_data["delivery_address"],
+            delivery_latitude=form.cleaned_data.get("delivery_latitude"),
+            delivery_longitude=form.cleaned_data.get("delivery_longitude"),
             total=sum(line["subtotal"] for line in lines),
         )
         OrderItem.objects.bulk_create(
@@ -722,6 +733,9 @@ def order_edit(request, order_id):
                     item.save(update_fields=["quantity", "notes"])
                 now = timezone.now()
                 order.contact_phone = form.cleaned_data["phone"]
+                if order.delivery_address != form.cleaned_data["delivery_address"]:
+                    order.delivery_latitude = None
+                    order.delivery_longitude = None
                 order.delivery_address = form.cleaned_data["delivery_address"]
                 order.total = sum(item.subtotal for item in kept)
                 order.edited_at = now
@@ -730,6 +744,8 @@ def order_edit(request, order_id):
                     update_fields=[
                         "contact_phone",
                         "delivery_address",
+                        "delivery_latitude",
+                        "delivery_longitude",
                         "total",
                         "edited_at",
                         "status_changed_at",
@@ -838,6 +854,23 @@ def customer_orders(request):
             },
         },
     )
+
+
+@driver_required
+@require_GET
+def demo_route(request):
+    if not settings.DEMO_MODE:
+        raise Http404
+    order = (
+        Order.objects.filter(
+            delivery_person=request.user,
+            status__in=(Order.Status.READY, Order.Status.ON_THE_WAY),
+        )
+        .order_by("-assigned_at", "-pk")
+        .first()
+    )
+    points = routing.demo_route(order)
+    return JsonResponse({"points": [[lat, lon] for lat, lon in points]})
 
 
 @client_required

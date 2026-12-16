@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from .models import Order
+from .routing import order_route
 
 
 LOCATION_MAX_AGE = timedelta(seconds=180)
@@ -62,6 +63,18 @@ def tracking_payload(order):
         if active and order.status in TRACKABLE_STATUSES
         else None
     )
+    destination = None
+    route = None
+    if (
+        location is not None
+        and order.delivery_latitude is not None
+        and order.delivery_longitude is not None
+    ):
+        destination = {
+            "latitude": float(order.delivery_latitude),
+            "longitude": float(order.delivery_longitude),
+        }
+        route = [[lat, lon] for lat, lon in order_route(order)]
     return {
         "order": order.pk,
         "status": order.status,
@@ -75,4 +88,6 @@ def tracking_payload(order):
             else None
         ),
         "location": location,
+        "destination": destination,
+        "route": route,
     }

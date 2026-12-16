@@ -211,3 +211,7 @@ if not DEBUG:
 MERCADOPAGO_ACCESS_TOKEN = os.environ.get("MERCADOPAGO_ACCESS_TOKEN", "").strip()
 
 DEMO_MODE = bool(os.environ.get("DEMO_CLIENT_PASSWORD", "").strip())
+
+RESTAURANT_LATITUDE = 2.1943209
+RESTAURANT_LONGITUDE = -75.6269762
+OSRM_URL = os.environ.get("OSRM_URL", "https://router.project-osrm.org").rstrip("/")
