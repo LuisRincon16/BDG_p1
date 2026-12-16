@@ -14,7 +14,7 @@ from .templatetags.pesos import pesos
 
 
 BUSINESS_NAME = "Burger Dog Grill"
-BUSINESS_PLACE = "Garzón, Huila"
+BUSINESS_PLACE = "Calle 5 # 7 esquina, barrio Centro, Garzón, Huila"
 BUSINESS_PHONE = "Domicilios 313 395 4463"
 LOGO_PATH = "img/logo-burger-dog.jpg"
 
