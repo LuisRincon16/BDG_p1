@@ -2560,6 +2560,8 @@ class DemoTrackingTests(TestCase):
         self.assertTrue(user.check_password("Clave12345!"))
         self.assertTrue(user.groups.filter(name=CLIENT_GROUP).exists())
         self.assertIn("Garzón", user.customer_profile.delivery_address)
+        self.assertIsNotNone(user.customer_profile.delivery_latitude)
+        self.assertIsNotNone(user.customer_profile.delivery_longitude)
 
     def test_crear_demo_is_idempotent_and_updates_password(self):
         from io import StringIO
@@ -2737,6 +2739,9 @@ class CartPickerTests(TestCase):
     def test_cart_shows_delivery_picker_and_saves_point(self):
         customer = User.objects.create_user(email="picker@test.local", password="Clave12345!")
         customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        CustomerProfile.objects.create(
+            user=customer, phone="3000000000", delivery_address="Carrera 10 # 5-20, Centro, Garzón, Huila"
+        )
         product = Product.objects.filter(is_available=True, delivery_available=True).first()
         self.client.force_login(customer)
         self.client.post(reverse("menu:add_to_cart", args=[product.pk]), {"quantity": "1"})
@@ -2758,6 +2763,11 @@ class CartPickerTests(TestCase):
             },
         )
         order = Order.objects.get(customer=customer)
+        customer.customer_profile.refresh_from_db()
+        self.assertEqual(
+            customer.customer_profile.delivery_address, "Carrera 10 # 5-20, Centro, Garzón, Huila"
+        )
+        self.assertEqual(order.delivery_address, "Calle 8 # 4-10, Centro")
         self.assertEqual(float(order.delivery_latitude), 2.194)
         self.assertEqual(float(order.delivery_longitude), -75.627)
 
@@ -2784,3 +2794,28 @@ class DriverMapsLinkTests(TestCase):
         page = self.client.get(reverse("menu:driver_order", args=[without_point.pk]))
         self.assertContains(page, "origin=2.1943209%2C-75.6269762")
         self.assertContains(page, "destination=Calle%208%20%23%204-10")
+
+
+class CartDefaultPointTests(TestCase):
+    def _login(self, **profile):
+        customer = User.objects.create_user(email="pin@test.local", password="Clave12345!")
+        customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        CustomerProfile.objects.create(
+            user=customer, phone="3000000000", delivery_address="Carrera 10 # 5-20, Centro, Garzón, Huila", **profile
+        )
+        product = Product.objects.filter(is_available=True, delivery_available=True).first()
+        self.client.force_login(customer)
+        self.client.post(reverse("menu:add_to_cart", args=[product.pk]), {"quantity": "1"})
+        return customer
+
+    def test_cart_starts_with_the_saved_point(self):
+        self._login(delivery_latitude="2.193200", delivery_longitude="-75.624500")
+        page = self.client.get(reverse("menu:cart"))
+        self.assertContains(page, 'value="2.193200"')
+        self.assertContains(page, 'value="-75.624500"')
+
+    def test_cart_without_saved_point_has_empty_inputs(self):
+        self._login()
+        page = self.client.get(reverse("menu:cart"))
+        self.assertNotContains(page, 'value="2.193200"')
+        self.assertContains(page, "Carrera 10 # 5-20, Centro, Garzón, Huila")
