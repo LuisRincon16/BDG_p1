@@ -66,29 +66,26 @@
                         <p class="customer-order-hint" data-tracker-hint>{{ order.status_hint }}</p>
 
                         {% if order.status != "cancelado" and order.status != "entregado" %}
-                            <div class="cart-actions customer-order-actions">
-                                {% if order.customer_can_edit %}
-                                    <a class="button button-outline cart-submit" href="{% url 'menu:order_edit' order.pk %}">Editar pedido</a>
-                                {% else %}
-                                    <button class="button button-outline cart-submit" type="button" disabled aria-disabled="true">Editar pedido</button>
-                                {% endif %}
-                                {% if order.customer_can_modify %}
-                                    <details>
-                                        <summary class="button button-outline cart-submit">Cancelar pedido</summary>
-                                        <form method="post" action="{% url 'menu:order_cancel' order.pk %}">
-                                            {% csrf_token %}
-                                            <p class="form-help">¿Seguro que quieres cancelar el pedido #{{ order.pk }}?</p>
-                                            <button class="button button-primary cart-submit" type="submit">Sí, cancelar pedido</button>
-                                        </form>
-                                    </details>
-                                {% else %}
-                                    <button class="button button-outline cart-submit" type="button" disabled aria-disabled="true">Cancelar pedido</button>
-                                {% endif %}
-                            </div>
                             {% if order.customer_can_modify %}
-                                <p class="form-help">Puedes editar o cancelar hasta las {{ order.edit_deadline|date:"g:i a" }}.</p>
+                                <div class="customer-order-window" data-edit-window data-seconds-left="{{ order.edit_seconds_left }}">
+                                    <p class="form-help">Tiempo para editar o cancelar: <strong data-edit-countdown>--:--</strong></p>
+                                    <div class="cart-actions customer-order-actions">
+                                        {% if order.customer_can_edit %}
+                                            <a class="button button-primary cart-submit" href="{% url 'menu:order_edit' order.pk %}">Editar pedido</a>
+                                        {% endif %}
+                                        <details>
+                                            <summary class="button button-danger cart-submit">Cancelar pedido</summary>
+                                            <form method="post" action="{% url 'menu:order_cancel' order.pk %}">
+                                                {% csrf_token %}
+                                                <p class="form-help">¿Seguro que quieres cancelar el pedido #{{ order.pk }}?</p>
+                                                <button class="button button-danger cart-submit" type="submit">Sí, cancelar pedido</button>
+                                            </form>
+                                        </details>
+                                    </div>
+                                </div>
+                                <p class="form-help" data-edit-expired hidden>Ya pasó el tiempo de edición de este pedido. Ya no se puede editar ni cancelar.</p>
                             {% else %}
-                                <p class="form-help">{{ order.modify_block_reason }}</p>
+                                <p class="form-help">Ya pasó el tiempo de edición de este pedido. {{ order.modify_block_reason }}</p>
                             {% endif %}
                         {% endif %}
 
@@ -172,4 +169,25 @@
         {% endif %}
     </section>
 {% endif %}
+<script>
+(function () {
+    document.querySelectorAll("[data-edit-window]").forEach(function (box) {
+        var left = parseInt(box.dataset.secondsLeft, 10) || 0;
+        var label = box.querySelector("[data-edit-countdown]");
+        var expired = box.parentNode.querySelector("[data-edit-expired]");
+        function tick() {
+            if (left <= 0) {
+                box.hidden = true;
+                if (expired) expired.hidden = false;
+                return;
+            }
+            var m = Math.floor(left / 60), s = left % 60;
+            label.textContent = m + ":" + (s < 10 ? "0" : "") + s;
+            left -= 1;
+            setTimeout(tick, 1000);
+        }
+        tick();
+    });
+})();
+</script>
 {% endblock %}

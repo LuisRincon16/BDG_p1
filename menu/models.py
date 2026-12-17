@@ -183,6 +183,10 @@ class Order(models.Model):
         return self.created_at + EDIT_WINDOW
 
     @property
+    def edit_seconds_left(self):
+        return max(0, int((self.edit_deadline - timezone.now()).total_seconds()))
+
+    @property
     def modify_block_reason(self):
         """Por qué el cliente ya no puede editar ni cancelar; vacío si todavía puede."""
         if self.status == self.Status.CANCELLED:
