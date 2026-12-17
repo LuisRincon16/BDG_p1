@@ -2098,6 +2098,25 @@ class OrderEditTests(TestCase):
         self.assertContains(page, "Cancelar pedido")
         self.assertContains(page, "hasta las")
 
+    def test_buttons_are_disabled_after_the_window(self):
+        order = self._order()
+        self._age(order, 4)
+        page = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(page, "Pasaron más de 3 minutos")
+        self.assertContains(page, "type=\"button\" disabled", count=2)
+        self.assertNotContains(page, "Sí, cancelar pedido")
+        self.assertNotContains(page, reverse("menu:order_edit", args=[order.pk]))
+
+    def test_my_orders_list_shows_edit_button_within_window(self):
+        order = self._order()
+        page = self.client.get(reverse("menu:customer_orders"))
+        self.assertContains(page, reverse("menu:order_edit", args=[order.pk]))
+        self.assertContains(page, "Cancelar pedido")
+        self._age(order, 4)
+        page = self.client.get(reverse("menu:customer_orders"))
+        self.assertNotContains(page, reverse("menu:order_edit", args=[order.pk]))
+        self.assertContains(page, "type=\"button\" disabled", count=2)
+
     def test_can_leave_and_reenter_edit_within_window(self):
         order = self._order()
         url = reverse("menu:order_edit", args=[order.pk])
