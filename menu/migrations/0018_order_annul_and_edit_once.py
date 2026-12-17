@@ -28,9 +28,4 @@ class Migration(migrations.Migration):
             name='annulled_by',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='annulled_orders', to=settings.AUTH_USER_MODEL, verbose_name='anulado por'),
         ),
-        migrations.AddField(
-            model_name='order',
-            name='edit_started_at',
-            field=models.DateTimeField(blank=True, null=True, verbose_name='edición abierta por el cliente'),
-        ),
     ]

@@ -14,7 +14,6 @@
     </div>
 
     <p class="form-help">Puedes hacer cambios hasta las {{ order.edit_deadline|date:"g:i a" }}, mientras el pedido esté en estado «Recibido».</p>
-    <p class="form-help"><strong>Solo puedes entrar una vez.</strong> Si sales de esta pantalla no podrás volver a editar el pedido, pero sí cancelarlo.</p>
 
     {% if alert %}<div class="form-alert" role="alert"><p>{{ alert }}</p></div>{% endif %}
 

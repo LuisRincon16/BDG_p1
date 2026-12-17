@@ -2098,27 +2098,14 @@ class OrderEditTests(TestCase):
         self.assertContains(page, "Cancelar pedido")
         self.assertContains(page, "hasta las")
 
-    def test_edit_screen_can_only_be_opened_once(self):
+    def test_can_leave_and_reenter_edit_within_window(self):
         order = self._order()
         url = reverse("menu:order_edit", args=[order.pk])
-        first = self.client.get(url)
-        self.assertEqual(first.status_code, 200)
-        self.assertContains(first, "Solo puedes entrar una vez")
-        order.refresh_from_db()
-        self.assertIsNotNone(order.edit_started_at)
-        again = self.client.get(url, follow=True)
-        self.assertRedirects(again, reverse("menu:order_detail", args=[order.pk]))
-        self.assertContains(again, "no puedes volver a entrar")
-
-    def test_leaving_the_edit_screen_keeps_cancel_available(self):
-        order = self._order()
-        self.client.get(reverse("menu:order_edit", args=[order.pk]))
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 200)
         page = self.client.get(reverse("menu:order_detail", args=[order.pk]))
-        self.assertNotContains(page, "Editar pedido</a>")
+        self.assertContains(page, "Editar pedido")
         self.assertContains(page, "Cancelar pedido")
-        self.assertContains(page, "Todavía puedes cancelarlo hasta las")
-        response = self.client.post(reverse("menu:order_cancel", args=[order.pk]), follow=True)
-        self.assertContains(response, "Cancelamos tu pedido")
 
     def test_cannot_edit_again_after_saving(self):
         order = self._order()
@@ -2126,8 +2113,6 @@ class OrderEditTests(TestCase):
         self.client.post(url, self._payload())
         order.refresh_from_db()
         self.assertEqual(order.total, 68000)
-        response = self.client.get(url, follow=True)
-        self.assertContains(response, "no puedes volver a entrar")
         response = self.client.post(url, self._payload(**{f"qty-{self.burger_item.pk}": "3"}), follow=True)
         self.assertContains(response, "no puedes volver a entrar")
         order.refresh_from_db()

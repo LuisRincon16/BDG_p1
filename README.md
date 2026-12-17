@@ -87,7 +87,7 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | HU09 | Registro de cliente | Hecha |
 | HU10 | Consultar estado de pedido | Hecha: seguimiento del pedido para el cliente |
 
-Editar pedido: **Hecha**. El cliente edita o cancela su pedido en efectivo durante los primeros 3 minutos, mientras está en «Recibido». Después, o con pago en línea, el sistema lo bloquea y muestra un mensaje. El cliente entra a la pantalla de edición una sola vez: si sale, no puede volver a editar (sí puede cancelar). El cajero ve la hora del cambio en el detalle del pedido.
+Editar pedido: **Hecha**. El cliente edita o cancela su pedido en efectivo durante los primeros 3 minutos, mientras está en «Recibido». Después, o con pago en línea, el sistema lo bloquea y muestra un mensaje. Puede salir y volver a entrar a editar mientras dure la ventana; al guardar los cambios ya no puede editar de nuevo (sí cancelar). El cajero ve la hora del cambio en el detalle del pedido.
 
 Anular pedido: **Hecha**. Pasados los 3 minutos, el cajero anula un pedido en efectivo en «Recibido» o «En preparación», con un motivo obligatorio. El cliente ve el motivo y el pedido no se reasigna a un domiciliario.
 

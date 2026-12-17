@@ -147,7 +147,6 @@ class Order(models.Model):
     ready_at = models.DateTimeField("listo para despacho", null=True, blank=True)
     edited_at = models.DateTimeField("editado por el cliente", null=True, blank=True)
     comanda_edited_at = models.DateTimeField("comanda modificada por el cajero", null=True, blank=True)
-    edit_started_at = models.DateTimeField("edición abierta por el cliente", null=True, blank=True)
     annulled_at = models.DateTimeField("anulado por el cajero", null=True, blank=True)
     annulled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -208,8 +207,6 @@ class Order(models.Model):
         reason = self.modify_block_reason
         if reason:
             return reason
-        if self.edit_started_at is not None:
-            return "Ya usaste la edición de este pedido y no puedes volver a entrar."
         return ""
 
     @property
