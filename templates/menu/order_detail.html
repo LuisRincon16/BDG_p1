@@ -83,7 +83,10 @@
             <div class="cart-actions">
                 {% if order.customer_can_edit %}
                     <a class="button button-outline cart-submit" href="{% url 'menu:order_edit' order.pk %}">Editar pedido</a>
+                {% else %}
+                    <button class="button button-outline cart-submit" type="button" disabled aria-disabled="true">Editar pedido</button>
                 {% endif %}
+                {% if order.customer_can_modify %}
                 <details>
                     <summary class="button button-outline cart-submit">Cancelar pedido</summary>
                     <form method="post" action="{% url 'menu:order_cancel' order.pk %}">
@@ -92,6 +95,9 @@
                         <button class="button button-primary cart-submit" type="submit">Sí, cancelar pedido</button>
                     </form>
                 </details>
+                {% else %}
+                    <button class="button button-outline cart-submit" type="button" disabled aria-disabled="true">Cancelar pedido</button>
+                {% endif %}
             </div>
         </section>
     {% endif %}
