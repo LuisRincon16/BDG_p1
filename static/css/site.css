@@ -118,6 +118,11 @@ a:hover { color: #3a2203; }
 .button-primary:hover { color: var(--ink); background: var(--amber-dark); }
 .button-outline { border: 2px solid var(--ink); color: var(--ink); background: var(--paper); }
 .button-outline:hover { color: var(--ink); background: var(--soft); }
+.button-danger { color: #fff; background: #b3261e; }
+.button-danger:hover { color: #fff; background: #8c1d18; }
+summary.button-danger { list-style: none; }
+summary.button-danger::-webkit-details-marker { display: none; }
+.button:disabled { opacity: .5; cursor: not-allowed; }
 .button-quiet { min-height: 38px; padding: 0 12px; color: var(--muted); background: transparent; }
 .button-quiet:hover { color: var(--ink); background: var(--soft); }
 .button-small { min-height: 44px; padding: 0 16px; font-size: 14px; }

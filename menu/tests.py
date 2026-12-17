@@ -2115,7 +2115,8 @@ class OrderEditTests(TestCase):
         self._age(order, 4)
         page = self.client.get(reverse("menu:customer_orders"))
         self.assertNotContains(page, reverse("menu:order_edit", args=[order.pk]))
-        self.assertContains(page, "type=\"button\" disabled", count=2)
+        self.assertNotContains(page, "Sí, cancelar pedido")
+        self.assertContains(page, "Ya pasó el tiempo de edición")
 
     def test_can_leave_and_reenter_edit_within_window(self):
         order = self._order()
