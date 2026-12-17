@@ -714,14 +714,9 @@ def order_edit(request, order_id):
         reason = order.modify_block_reason
         if not reason and request.method == "POST" and order.edited_at is not None:
             reason = "Ya usaste la edición de este pedido y no puedes volver a entrar."
-        if not reason and request.method != "POST" and order.edit_started_at is not None:
-            reason = order.edit_block_reason
         if reason:
             messages.error(request, reason)
             return redirect("menu:order_detail", order_id=order.pk)
-        if order.edit_started_at is None:
-            order.edit_started_at = timezone.now()
-            order.save(update_fields=["edit_started_at"])
 
         items = list(order.items.all())
         errors = {}
