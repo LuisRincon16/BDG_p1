@@ -57,6 +57,9 @@
         <div><dt>Hecho el</dt><dd>{{ order.created_at|date:"j \d\e F, g:i a" }}</dd></div>
     </dl>
 
+    {% if order.annulled_by_cashier %}
+        <p class="form-help">El restaurante anuló tu pedido: {{ order.annul_reason }}</p>
+    {% endif %}
     {% if order.awaiting_payment and request.user == order.customer and online_payments_enabled %}
         <form method="post" action="{% url 'menu:order_pay' order.pk %}">
             {% csrf_token %}
@@ -69,12 +72,18 @@
         <section class="cart-section" aria-labelledby="modify-title">
             <h2 id="modify-title">Editar o cancelar</h2>
             {% if order.customer_can_modify %}
-                <p class="form-help">Puedes cambiar tu pedido o cancelarlo hasta las {{ order.edit_deadline|date:"g:i a" }}.</p>
+                {% if order.customer_can_edit %}
+                    <p class="form-help">Puedes cambiar tu pedido o cancelarlo hasta las {{ order.edit_deadline|date:"g:i a" }}.</p>
+                {% else %}
+                    <p class="form-help">{{ order.edit_block_reason }} Todavía puedes cancelarlo hasta las {{ order.edit_deadline|date:"g:i a" }}.</p>
+                {% endif %}
             {% else %}
                 <p class="form-help">{{ order.modify_block_reason }}</p>
             {% endif %}
             <div class="cart-actions">
-                <a class="button button-outline cart-submit" href="{% url 'menu:order_edit' order.pk %}">Editar pedido</a>
+                {% if order.customer_can_edit %}
+                    <a class="button button-outline cart-submit" href="{% url 'menu:order_edit' order.pk %}">Editar pedido</a>
+                {% endif %}
                 <details>
                     <summary class="button button-outline cart-submit">Cancelar pedido</summary>
                     <form method="post" action="{% url 'menu:order_cancel' order.pk %}">

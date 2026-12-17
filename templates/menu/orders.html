@@ -122,6 +122,8 @@
                                             {% if cancellation %}
                                                 <span class="driver-release-note">Cancelado por {{ cancellation.driver.get_full_name|default:cancellation.driver.email }}: {{ cancellation.reason }}</span>
                                                 {% if cancellation.evidence %}<a class="driver-release-evidence" href="{{ cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a>{% endif %}
+                                            {% elif order.annulled_by_cashier %}
+                                                <span class="panel-muted-cell">Anulado por {{ order.annulled_by.get_full_name|default:order.annulled_by.email|default:"el cajero" }}: {{ order.annul_reason }}</span>
                                             {% elif order.cancelled_by_customer %}
                                                 <span class="panel-muted-cell">Cancelado por el cliente.</span>
                                             {% else %}
@@ -131,7 +133,7 @@
                                     </td>
                                     <td>{{ order.total|pesos }}</td>
                                     <td>
-                                        {% if order.cancelled_by_customer %}
+                                        {% if order.never_dispatched %}
                                             <span class="panel-muted-cell">No aplica</span>
                                         {% elif drivers %}
                                             <form class="panel-inline-form" method="post" action="{% url 'menu:order_assign' order.pk %}">

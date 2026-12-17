@@ -87,7 +87,9 @@ Trabajamos con **Scrum** y **historias de usuario** con criterios de aceptación
 | HU09 | Registro de cliente | Hecha |
 | HU10 | Consultar estado de pedido | Hecha: seguimiento del pedido para el cliente |
 
-Editar pedido: **Hecha**. El cliente edita o cancela su pedido en efectivo durante los primeros 3 minutos, mientras está en «Recibido». Después, o con pago en línea, el sistema lo bloquea y muestra un mensaje. El cajero ve la hora del cambio en el detalle del pedido.
+Editar pedido: **Hecha**. El cliente edita o cancela su pedido en efectivo durante los primeros 3 minutos, mientras está en «Recibido». Después, o con pago en línea, el sistema lo bloquea y muestra un mensaje. El cliente entra a la pantalla de edición una sola vez: si sale, no puede volver a editar (sí puede cancelar). El cajero ve la hora del cambio en el detalle del pedido.
+
+Anular pedido: **Hecha**. Pasados los 3 minutos, el cajero anula un pedido en efectivo en «Recibido» o «En preparación», con un motivo obligatorio. El cliente ve el motivo y el pedido no se reasigna a un domiciliario.
 
 Cada historia se desarrolla en su propia rama (`feature/...`), se revisa con las pruebas automáticas y entra a `main` por Pull Request.
 
@@ -144,6 +146,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 | `/menu/pedidos/facturas/` | Cajero | PDF con todas las facturas del día (o del rango de fechas) y el total vendido, para el cierre de caja |
 | `/menu/pedido/<id>/editar/` | Dueño del pedido | Cambia dirección, cantidades y especificaciones (3 minutos, estado «Recibido») |
 | `/menu/pedido/<id>/cancelar/` | Dueño del pedido | Cancela el pedido (3 minutos, estado «Recibido») |
+| `/menu/pedidos/<id>/anular/` | Cajero | Anula el pedido con motivo (desde los 3 minutos, efectivo, «Recibido» o «En preparación») |
 | `/menu/pago/retorno/<id>/` | Dueño del pedido | A donde vuelve el cliente desde Mercado Pago |
 | `/menu/pago/notificaciones/` | Mercado Pago | Recibe el aviso de pago; el servidor consulta el pago a Mercado Pago antes de aceptarlo |
 | `/menu/pedidos/` | Cajero y cocina | Panel del cajero con todos los pedidos; la cocina ve solo los aprobados |
@@ -154,7 +157,7 @@ User ─┬─ CustomerProfile (celular, dirección)
 
 ### Pruebas
 
-El proyecto tiene 188 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
+El proyecto tiene 205 pruebas automáticas que cubren los criterios de aceptación de las historias, los permisos por rol y las validaciones.
 
 ```bat
 pip install -r requirements-dev.txt

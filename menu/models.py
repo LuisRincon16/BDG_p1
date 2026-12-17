@@ -147,6 +147,17 @@ class Order(models.Model):
     ready_at = models.DateTimeField("listo para despacho", null=True, blank=True)
     edited_at = models.DateTimeField("editado por el cliente", null=True, blank=True)
     comanda_edited_at = models.DateTimeField("comanda modificada por el cajero", null=True, blank=True)
+    edit_started_at = models.DateTimeField("edición abierta por el cliente", null=True, blank=True)
+    annulled_at = models.DateTimeField("anulado por el cajero", null=True, blank=True)
+    annulled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="annulled_orders",
+        verbose_name="anulado por",
+    )
+    annul_reason = models.CharField("motivo de la anulación", max_length=200, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -192,9 +203,32 @@ class Order(models.Model):
         return ""
 
     @property
-    def cancelled_by_customer(self):
-        """Un pedido cancelado que nunca tuvo domiciliario lo canceló el cliente; el que se cancela en la entrega conserva el suyo."""
+    def edit_block_reason(self):
+        """Por qué el cliente ya no puede abrir la edición; vacío si todavía puede entrar."""
+        reason = self.modify_block_reason
+        if reason:
+            return reason
+        if self.edit_started_at is not None:
+            return "Ya usaste la edición de este pedido y no puedes volver a entrar."
+        return ""
+
+    @property
+    def customer_can_edit(self):
+        return not self.edit_block_reason
+
+    @property
+    def annulled_by_cashier(self):
+        return self.status == self.Status.CANCELLED and self.annulled_at is not None
+
+    @property
+    def never_dispatched(self):
+        """Cancelado antes de tener domiciliario: por el cliente o anulado por el cajero. No se reasigna."""
         return self.status == self.Status.CANCELLED and self.delivery_person_id is None
+
+    @property
+    def cancelled_by_customer(self):
+        """Cancelado sin domiciliario y sin anulación del cajero: lo canceló el cliente; el que se cancela en la entrega conserva el suyo."""
+        return self.never_dispatched and self.annulled_at is None
 
     @property
     def comanda_ready(self):
