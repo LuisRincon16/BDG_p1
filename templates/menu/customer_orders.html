@@ -107,6 +107,9 @@
                                             {% endif %}
                                         {% endif %}
                                     {% endwith %}
+                                    {% if order.annulled_by_cashier %}
+                                        <p class="panel-release-note">El restaurante anuló tu pedido: {{ order.annul_reason }}</p>
+                                    {% endif %}
                                 {% endif %}
                             </section>
 

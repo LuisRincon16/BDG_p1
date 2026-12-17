@@ -712,9 +712,16 @@ def order_edit(request, order_id):
     with transaction.atomic():
         order = _lock_own_order(request, order_id)
         reason = order.modify_block_reason
+        if not reason and request.method == "POST" and order.edited_at is not None:
+            reason = "Ya usaste la edición de este pedido y no puedes volver a entrar."
+        if not reason and request.method != "POST" and order.edit_started_at is not None:
+            reason = order.edit_block_reason
         if reason:
             messages.error(request, reason)
             return redirect("menu:order_detail", order_id=order.pk)
+        if order.edit_started_at is None:
+            order.edit_started_at = timezone.now()
+            order.save(update_fields=["edit_started_at"])
 
         items = list(order.items.all())
         errors = {}
@@ -1009,6 +1016,7 @@ def panel_order(request, order_id):
             "can_edit_comanda": (
                 (can_authorize or can_prepare) and not _comanda_edit_block(order)
             ),
+            "can_annul": can_authorize and not _annul_block(order),
             "confirm_ready": confirm_ready,
             "drivers": _driver_options() if can_authorize else [],
             "last_release": (
@@ -1050,6 +1058,48 @@ def _comanda_edit_block(order):
         hour = timezone.localtime(order.edit_deadline).strftime("%I:%M %p")
         return f"El cliente todavía puede modificar el pedido. Podrás editar la comanda desde las {hour}."
     return ""
+
+
+def _annul_block(order):
+    if order.status not in (Order.Status.RECEIVED, Order.Status.PREPARING):
+        return "Solo se puede anular un pedido que todavía no esté listo para despacho."
+    if order.payment_method != Order.PaymentMethod.CASH:
+        return "Este pedido es de pago en línea, así que no se puede anular desde aquí."
+    if not order.comanda_ready:
+        hour = timezone.localtime(order.edit_deadline).strftime("%I:%M %p")
+        return f"El cliente todavía puede modificar o cancelar el pedido. Podrás anularlo desde las {hour}."
+    return ""
+
+
+@cashier_required
+@require_POST
+def order_annul(request, order_id):
+    reason_text = request.POST.get("reason", "").strip()[:200]
+    with transaction.atomic():
+        order = get_object_or_404(Order.visible_to_staff().select_for_update(), pk=order_id)
+        block = _annul_block(order)
+        if block:
+            messages.error(request, block)
+        elif not reason_text:
+            messages.error(request, "Escribe el motivo de la anulación.")
+        else:
+            now = timezone.now()
+            order.status = Order.Status.CANCELLED
+            order.status_changed_at = now
+            order.annulled_at = now
+            order.annulled_by = request.user
+            order.annul_reason = reason_text
+            order.save(
+                update_fields=[
+                    "status",
+                    "status_changed_at",
+                    "annulled_at",
+                    "annulled_by",
+                    "annul_reason",
+                ]
+            )
+            messages.success(request, f"Anulamos el pedido #{order.pk}.")
+    return redirect("menu:panel_order", order_id=order.pk)
 
 
 @printing_required
@@ -1278,6 +1328,8 @@ def order_assign(request, order_id):
         order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
         if order.cancelled_by_customer:
             messages.error(request, "El cliente canceló este pedido, así que no se asigna a un domiciliario.")
+        elif order.never_dispatched:
+            messages.error(request, "Este pedido está anulado, así que no se asigna a un domiciliario.")
         elif order.status not in (Order.Status.READY, Order.Status.CANCELLED):
             messages.error(request, "Solo se puede asignar un pedido listo para despacho.")
         else:

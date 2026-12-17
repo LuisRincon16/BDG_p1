@@ -2098,6 +2098,170 @@ class OrderEditTests(TestCase):
         self.assertContains(page, "Cancelar pedido")
         self.assertContains(page, "hasta las")
 
+    def test_edit_screen_can_only_be_opened_once(self):
+        order = self._order()
+        url = reverse("menu:order_edit", args=[order.pk])
+        first = self.client.get(url)
+        self.assertEqual(first.status_code, 200)
+        self.assertContains(first, "Solo puedes entrar una vez")
+        order.refresh_from_db()
+        self.assertIsNotNone(order.edit_started_at)
+        again = self.client.get(url, follow=True)
+        self.assertRedirects(again, reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(again, "no puedes volver a entrar")
+
+    def test_leaving_the_edit_screen_keeps_cancel_available(self):
+        order = self._order()
+        self.client.get(reverse("menu:order_edit", args=[order.pk]))
+        page = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertNotContains(page, "Editar pedido</a>")
+        self.assertContains(page, "Cancelar pedido")
+        self.assertContains(page, "Todavía puedes cancelarlo hasta las")
+        response = self.client.post(reverse("menu:order_cancel", args=[order.pk]), follow=True)
+        self.assertContains(response, "Cancelamos tu pedido")
+
+    def test_cannot_edit_again_after_saving(self):
+        order = self._order()
+        url = reverse("menu:order_edit", args=[order.pk])
+        self.client.post(url, self._payload())
+        order.refresh_from_db()
+        self.assertEqual(order.total, 68000)
+        response = self.client.get(url, follow=True)
+        self.assertContains(response, "no puedes volver a entrar")
+        response = self.client.post(url, self._payload(**{f"qty-{self.burger_item.pk}": "3"}), follow=True)
+        self.assertContains(response, "no puedes volver a entrar")
+        order.refresh_from_db()
+        self.assertEqual(order.total, 68000)
+
+    def test_form_errors_do_not_close_the_edit_screen(self):
+        order = self._order()
+        url = reverse("menu:order_edit", args=[order.pk])
+        self.client.get(url)
+        response = self.client.post(url, self._payload(delivery_address=""))
+        self.assertContains(response, "Escribe la dirección")
+        response = self.client.post(url, self._payload())
+        self.assertRedirects(response, reverse("menu:order_detail", args=[order.pk]))
+
+
+class OrderAnnulTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Product.objects.all().delete()
+        category = Category.objects.get(name="Hamburguesas")
+        cls.burger = Product.objects.create(category=category, name="Hamburguesa mixta", price=30000)
+        cls.customer = User.objects.create_user(email="anula-cliente@test.local", password="Clave12345!")
+        cls.customer.groups.add(Group.objects.get(name=CLIENT_GROUP))
+        cls.cashier = User.objects.create_user(
+            email="anula-caja@test.local", password="Clave12345!", first_name="Marta", last_name="Pérez"
+        )
+        cls.cashier.groups.add(Group.objects.get(name=CASHIER_GROUP))
+        cls.kitchen = User.objects.create_user(email="anula-cocina@test.local", password="Clave12345!")
+        cls.kitchen.groups.add(Group.objects.get(name=KITCHEN_GROUP))
+        cls.driver = User.objects.create_user(email="anula-dom@test.local", password="Clave12345!")
+        cls.driver.groups.add(Group.objects.get(name=DRIVER_GROUP))
+
+    def setUp(self):
+        self.client.force_login(self.cashier)
+
+    def _order(self, minutes=5, **extra):
+        order = Order.objects.create(
+            customer=self.customer,
+            contact_phone="3133954463",
+            delivery_address="Calle 5 # 10-20",
+            total=30000,
+            **extra,
+        )
+        OrderItem.objects.create(
+            order=order, product=self.burger, product_name="Hamburguesa mixta",
+            unit_price=30000, quantity=1,
+        )
+        Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
+        order.refresh_from_db()
+        return order
+
+    def _annul(self, order, reason="Cliente no responde"):
+        return self.client.post(reverse("menu:order_annul", args=[order.pk]), {"reason": reason}, follow=True)
+
+    def test_cashier_annuls_after_the_customer_window(self):
+        for status in (Order.Status.RECEIVED, Order.Status.PREPARING):
+            order = self._order(status=status)
+            response = self._annul(order)
+            self.assertContains(response, "Anulamos el pedido")
+            order.refresh_from_db()
+            self.assertEqual(order.status, Order.Status.CANCELLED)
+            self.assertEqual(order.annulled_by, self.cashier)
+            self.assertEqual(order.annul_reason, "Cliente no responde")
+            self.assertTrue(order.annulled_by_cashier)
+            self.assertFalse(order.cancelled_by_customer)
+            self.assertContains(response, "Anulado por Marta Pérez: Cliente no responde")
+
+    def test_annul_needs_a_reason(self):
+        order = self._order()
+        response = self._annul(order, reason="   ")
+        self.assertContains(response, "Escribe el motivo")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+
+    def test_cannot_annul_inside_the_three_minutes(self):
+        order = self._order(minutes=1)
+        response = self._annul(order)
+        self.assertContains(response, "todavía puede modificar o cancelar")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertNotContains(page, "Anular pedido")
+
+    def test_cannot_annul_online_or_dispatched_orders(self):
+        online = self._order(
+            payment_method=Order.PaymentMethod.ONLINE,
+            payment_status=Order.PaymentStatus.PAID,
+        )
+        self.assertContains(self._annul(online), "pago en línea")
+        ready = self._order(status=Order.Status.READY)
+        self.assertContains(self._annul(ready), "todavía no esté listo para despacho")
+        for order in (online, ready):
+            order.refresh_from_db()
+            self.assertNotEqual(order.status, Order.Status.CANCELLED)
+
+    def test_only_cashiers_can_annul(self):
+        order = self._order()
+        for user in (self.kitchen, self.driver, self.customer):
+            self.client.force_login(user)
+            response = self.client.post(reverse("menu:order_annul", args=[order.pk]), {"reason": "x"})
+            self.assertEqual(response.status_code, 403)
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.get(reverse("menu:order_annul", args=[order.pk])).status_code, 405)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.RECEIVED)
+
+    def test_panel_offers_annul_and_annulled_orders_are_not_reassigned(self):
+        order = self._order()
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Anular pedido")
+        self._annul(order)
+        page = self.client.get(reverse("menu:panel_order", args=[order.pk]))
+        self.assertContains(page, "Este pedido está anulado")
+        self.assertNotContains(page, "Asignar domiciliario")
+        listing = self.client.get(reverse("menu:orders"), {"seccion": "cancelados"})
+        self.assertContains(listing, "Anulado por Marta Pérez")
+        response = self.client.post(
+            reverse("menu:order_assign", args=[order.pk]), {"driver_id": self.driver.pk}, follow=True
+        )
+        self.assertContains(response, "está anulado, así que no se asigna")
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+
+    def test_customer_sees_the_annulment_and_its_reason(self):
+        order = self._order()
+        self._annul(order, reason="Producto agotado")
+        self.client.force_login(self.customer)
+        detail = self.client.get(reverse("menu:order_detail", args=[order.pk]))
+        self.assertContains(detail, "El restaurante anuló tu pedido: Producto agotado")
+        listing = self.client.get(reverse("menu:customer_orders"), {"seccion": "cliente_cancelados"})
+        self.assertContains(listing, "El restaurante anuló tu pedido: Producto agotado")
+
+
+
 
 class CartDrawerTests(TestCase):
     @classmethod

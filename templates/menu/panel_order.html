@@ -206,6 +206,16 @@
                 {% endif %}
             </div>
         {% endif %}
+        {% if can_annul %}
+            <details class="panel-reassign">
+                <summary>Anular pedido</summary>
+                <form class="panel-inline-form" method="post" action="{% url 'menu:order_annul' order.pk %}">
+                    {% csrf_token %}
+                    <input type="text" name="reason" maxlength="200" required placeholder="Motivo de la anulación" aria-label="Motivo de la anulación del pedido #{{ order.pk }}">
+                    <button class="panel-button panel-button-outline panel-button-small" type="submit">Confirmar anulación</button>
+                </form>
+            </details>
+        {% endif %}
 
         {% if order.status == "recibido" %}
             {% if can_authorize %}
@@ -275,7 +285,10 @@
                     <p><a class="driver-release-evidence" href="{{ last_cancellation.evidence.url }}" target="_blank" rel="noopener">Ver evidencia</a></p>
                 {% endif %}
             {% endif %}
-            {% if order.cancelled_by_customer %}
+            {% if order.annulled_by_cashier %}
+                <p class="panel-release-note">Anulado por {{ order.annulled_by.get_full_name|default:order.annulled_by.email|default:"el cajero" }}: {{ order.annul_reason }}</p>
+                <p class="panel-order-hint">Este pedido está anulado. No se asigna a un domiciliario.</p>
+            {% elif order.cancelled_by_customer %}
                 <p class="panel-order-hint">El cliente canceló este pedido. No se asigna a un domiciliario.</p>
             {% else %}
             <p class="panel-order-hint">Este pedido no se pudo entregar. Puedes reasignarlo a un domiciliario.</p>
